@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { toCedar, toRego } from '../src/policy';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import path from 'path';
+import { loadAnchorsFromFile, loadEffectivePolicy, matchAnchors, toCedar, toRego } from '../src';
 import type { AnchorCollection } from '../src/types/config';
 
 const anchors: AnchorCollection = {
@@ -57,5 +60,88 @@ describe('toCedar', () => {
 
   it('advisory anchors are not forbidden', () => {
     expect(cedar).not.toContain('select');
+  });
+});
+
+describe('loader + loadEffectivePolicy', () => {
+  it('loadAnchorsFromFile preserves enforce and surface fields', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'nbcli-loader-'));
+    try {
+      const file = path.join(dir, 'custom.yaml');
+      writeFileSync(
+        file,
+        [
+          'security:',
+          '  - id: custom_secret',
+          '    patterns: ["TOP_SECRET"]',
+          '    adjustment: -0.9',
+          '    reason: "Custom enforced secret"',
+          '    target: content',
+          '    surface: bash_or_exec',
+          '    enforce: true',
+        ].join('\n'),
+        'utf-8',
+      );
+      const loaded = loadAnchorsFromFile(file);
+      expect(loaded.security[0].enforce).toBe(true);
+      expect(loaded.security[0].surface).toBe('bash_or_exec');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('loadEffectivePolicy merges built-in + custom anchors + permissions.deny + mbf-governance.yaml', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'nbcli-effpol-'));
+    try {
+      mkdirSync(path.join(dir, '.mbf'), { recursive: true });
+      writeFileSync(
+        path.join(dir, '.mbf', 'mbf-governance.yaml'),
+        [
+          'version: "1.0"',
+          'governance:',
+          '  profile: enterprise',
+          'hooks:',
+          '  profile: strict',
+          '  disabled:',
+          '    - raw_sql',
+          'permissions:',
+          '  deny:',
+          '    - "Write(notes.txt)"',
+          '  destructive_gates:',
+          '    - "git push --force"',
+        ].join('\n'),
+        'utf-8',
+      );
+      writeFileSync(
+        path.join(dir, '.mbf', 'custom-anchors.yaml'),
+        [
+          'custom:',
+          '  - id: custom_block',
+          '    patterns: ["FORBIDDEN_TOKEN"]',
+          '    adjustment: -0.8',
+          '    reason: "Custom block"',
+          '    target: content',
+          '    enforce: true',
+        ].join('\n'),
+        'utf-8',
+      );
+
+      const policy = loadEffectivePolicy(dir, { builtInAnchors: anchors });
+      expect(policy.profile).toBe('strict');
+      expect(policy.disabledHooks).toEqual(['raw_sql']);
+      expect(policy.anchors.custom?.[0]?.enforce).toBe(true);
+
+      // Compiled Write(notes.txt) matches notes.txt path
+      const noteMatches = matchAnchors(policy.anchors, [{ path: 'notes.txt', content: 'hi' }]);
+      expect(noteMatches.some((m) => m.enforce && m.id.startsWith('perm_deny_'))).toBe(true);
+
+      // Compiled destructive_gates are bash_or_exec so CLAUDE.md is NOT self-blocked
+      const docMatches = matchAnchors(policy.anchors, [{ path: 'CLAUDE.md', content: 'Never run git push --force' }]);
+      expect(docMatches.some((m) => m.id.startsWith('perm_destructive_'))).toBe(false);
+      const bashMatches = matchAnchors(policy.anchors, [{ path: '<bash>', content: 'git push --force', kind: 'bash' }]);
+      expect(bashMatches.some((m) => m.id.startsWith('perm_destructive_'))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

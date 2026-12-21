@@ -8,17 +8,47 @@ import Table from 'cli-table3';
 import { validateAnchorCollection, validateGovernanceConfig } from '@nsb/schema';
 import type { AnchorCollection, GovernanceConfig } from '@nsb/core';
 import { HOOK_PROFILE_BY_GOVERNANCE, verifyLedger } from '@nsb/core';
+import { TOOL_GENERATORS, resolveOutPath } from '../generators/registry.js';
 import { log } from '../utils/logger.js';
 import { printMini } from '../utils/banner.js';
 import { colors, icons } from '../utils/theme.js';
 
 type CheckStatus = 'pass' | 'warn' | 'fail';
 
-interface CheckResult {
+export interface CheckResult {
   name: string;
   status: CheckStatus;
   message: string;
   suggestion?: string;
+}
+
+/** Check all enabled adapters from TOOL_GENERATORS (all 11 adapters, de-duping shared targets). */
+export function checkToolOutputs(
+  root: string,
+  tools: string[],
+): { results: CheckResult[]; recommendations: string[] } {
+  const results: CheckResult[] = [];
+  const recommendations: string[] = [];
+  const seenPaths = new Set<string>();
+
+  for (const generator of TOOL_GENERATORS) {
+    if (!tools.includes(generator.tool)) continue;
+    if (seenPaths.has(generator.relPath)) continue;
+    seenPaths.add(generator.relPath);
+    const outPath = resolveOutPath(root, generator);
+    if (existsSync(outPath)) {
+      results.push({ name: generator.relPath, status: 'pass', message: 'Present' });
+    } else {
+      results.push({
+        name: generator.relPath,
+        status: 'warn',
+        message: 'Missing',
+        suggestion: 'Run nsb update',
+      });
+      recommendations.push(`Run \`nsb update\` to generate ${generator.relPath}`);
+    }
+  }
+  return { results, recommendations };
 }
 
 const statusIcon = (status: CheckStatus) => {
@@ -166,61 +196,9 @@ export const doctorCommand = new Command('doctor')
 
       spinner.start('Checking tool outputs...');
 
-      if (tools.includes('claude')) {
-        if (existsSync(path.resolve(root, 'CLAUDE.md'))) {
-          results.push({ name: 'CLAUDE.md', status: 'pass', message: 'Present' });
-        } else {
-          results.push({
-            name: 'CLAUDE.md',
-            status: 'warn',
-            message: 'Missing',
-            suggestion: 'Run nsb update',
-          });
-          recommendations.push('Run `nsb update` to generate CLAUDE.md');
-        }
-      }
-
-      if (tools.includes('cursor')) {
-        if (existsSync(path.resolve(root, '.cursor', 'rules', 'mbf.mdc'))) {
-          results.push({ name: 'Cursor Rules', status: 'pass', message: 'Present' });
-        } else {
-          results.push({
-            name: 'Cursor Rules',
-            status: 'warn',
-            message: 'Missing',
-            suggestion: 'Run nsb update',
-          });
-          recommendations.push('Run `nsb update` to generate Cursor rules');
-        }
-      }
-
-      if (tools.includes('codex')) {
-        if (existsSync(path.resolve(root, 'AGENTS.md'))) {
-          results.push({ name: 'AGENTS.md', status: 'pass', message: 'Present' });
-        } else {
-          results.push({
-            name: 'AGENTS.md',
-            status: 'warn',
-            message: 'Missing',
-            suggestion: 'Run nsb update',
-          });
-          recommendations.push('Run `nsb update` to generate AGENTS.md');
-        }
-      }
-
-      if (tools.includes('skill')) {
-        if (existsSync(path.resolve(root, '.claude', 'skills', 'north-star', 'SKILL.md'))) {
-          results.push({ name: 'SKILL.md', status: 'pass', message: 'Present' });
-        } else {
-          results.push({
-            name: 'SKILL.md',
-            status: 'warn',
-            message: 'Missing',
-            suggestion: 'Run nsb update',
-          });
-          recommendations.push('Run `nsb update` to generate SKILL.md');
-        }
-      }
+      const toolChecks = checkToolOutputs(root, tools);
+      results.push(...toolChecks.results);
+      recommendations.push(...toolChecks.recommendations);
 
       const hookProfile =
         config.hooks?.profile ?? HOOK_PROFILE_BY_GOVERNANCE[config.governance.profile];

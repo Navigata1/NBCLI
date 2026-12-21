@@ -4,9 +4,7 @@ type Kind = 'substring' | 'regex' | 'glob';
 
 const resolveKind = (pattern: string, rule: AnchorRule): Kind => {
   if (rule.match) return rule.match;
-  if (pattern.startsWith('regex:') || (pattern.length > 2 && pattern.startsWith('/') && pattern.endsWith('/'))) {
-    return 'regex';
-  }
+  if (pattern.startsWith('regex:')) return 'regex';
   if (pattern.includes('*') || pattern.includes('?')) return 'glob';
   return 'substring';
 };

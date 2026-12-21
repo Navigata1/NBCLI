@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { execSync } from 'child_process';
 import { tmpdir } from 'os';
 import path from 'path';
+import { readLedger, verifyLedger } from '@nsb/core';
 
 const CLI_PATH = path.resolve(__dirname, '../../dist/cli.js');
 const cliBuilt = existsSync(CLI_PATH);
@@ -65,6 +66,12 @@ describe.skipIf(!cliBuilt)('cli e2e conformance brief features (deny-enforce / h
       }
     })();
     expect(allowed).toBe(0);
+    // Bypass MUST leave a verifiable audit entry in .mbf/ledger/runs.jsonl
+    const ledgerPath = path.join(dir, '.mbf', 'ledger', 'runs.jsonl');
+    expect(existsSync(ledgerPath)).toBe(true);
+    const entries = readLedger(ledgerPath);
+    expect(entries.some((e) => e.summary?.includes('NSB_DISABLE_HOOKS=1'))).toBe(true);
+    expect(verifyLedger(ledgerPath).valid).toBe(true);
   });
 
   it('reports a batch-boundary spend delta via `budget --since <seq>`', () => {

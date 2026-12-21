@@ -51,9 +51,12 @@ describe.skipIf(!cliBuilt)('cli e2e init', () => {
     expect(existsSync(path.join(TEST_DIR, '.cursor', 'rules', 'mbf.mdc'))).toBe(true);
     expect(existsSync(path.join(TEST_DIR, 'AGENTS.md'))).toBe(true);
 
-    const skillPath = path.join(TEST_DIR, '.claude', 'skills', 'north-star', 'SKILL.md');
+    const skillPath = path.join(TEST_DIR, '.claude', 'skills', 'north-star-build', 'SKILL.md');
     expect(existsSync(skillPath)).toBe(true);
-    expect(readFileSync(skillPath, 'utf-8').startsWith('---')).toBe(true);
+    const skillText = readFileSync(skillPath, 'utf-8');
+    expect(skillText.startsWith('---')).toBe(true);
+    expect(skillText).toContain('license: MIT');
+    expect(skillText).not.toContain('CC-BY-NC-SA');
   });
 
   it('generated YAML is valid', () => {

@@ -58,8 +58,8 @@ export const TOOL_GENERATORS: ToolGenerator[] = [
   },
   {
     tool: 'skill',
-    label: 'Claude Skill (.claude/skills/north-star/SKILL.md)',
-    relPath: path.join('.claude', 'skills', 'north-star', 'SKILL.md'),
+    label: 'Claude Skill (.claude/skills/north-star-build/SKILL.md)',
+    relPath: path.join('.claude', 'skills', 'north-star-build', 'SKILL.md'),
     render: generateSkillMd,
   },
   {

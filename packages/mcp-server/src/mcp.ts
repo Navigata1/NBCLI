@@ -2,7 +2,7 @@ import path from 'path';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import type { ConfidenceThresholds, LedgerKind } from '@nsb/core';
+import type { AnchorMatch, AutonomyConfig, AutonomyDomain, ConfidenceThresholds, LedgerKind } from '@nsb/core';
 import { checkConfidence, type CheckConfidenceInput } from './tools/check-confidence';
 import { verifyAutonomy } from './tools/verify-autonomy';
 import { logDecision } from './tools/log-decision';
@@ -33,7 +33,8 @@ export const MCP_TOOLS = [
   },
   {
     name: 'verify_autonomy',
-    description: 'Given a confidence score and thresholds, return the level and whether autonomous execution is allowed.',
+    description:
+      'Evaluate confidence score against thresholds, workspace autonomy default_level, NBB domain caps (L2-L4), and escalation_paths.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -48,8 +49,16 @@ export const MCP_TOOLS = [
           },
           required: ['high', 'medium', 'low', 'uncertain'],
         },
+        domain: {
+          type: 'string',
+          enum: ['security', 'db_migration', 'prod_deploy', 'financial', 'general'],
+          description: 'Optional domain to apply NBB autonomy caps (financial L2, db_migration/prod_deploy L3, security L4)',
+        },
+        requestedLevel: { type: 'number', description: 'Optional requested autonomy level (defaults to workspace autonomy.default_level)' },
+        autonomy: { type: 'object', description: 'Optional AutonomyConfig override' },
+        targetPaths: { type: 'array', items: { type: 'string' }, description: 'Optional paths for domain inference' },
       },
-      required: ['score', 'thresholds'],
+      required: ['score'],
     },
   },
   {
@@ -71,20 +80,22 @@ export const MCP_TOOLS = [
   {
     name: 'evaluate_change',
     description:
-      'Return the allow/warn/block enforcement verdict for proposed file changes (path/content) under a hook profile. Query this BEFORE acting.',
+      'Return the allow/warn/block enforcement verdict for proposed changes using workspace effective policy (built-ins + .mbf/custom-anchors.yaml + permissions) and auto-log to .mbf/ledger/runs.jsonl. Fails closed on invalid targets.',
     inputSchema: {
       type: 'object',
       properties: {
-        targets: { type: 'array', description: 'AnchorMatchTarget[] ({ path?, content? })' },
-        profile: { type: 'string', enum: ['minimal', 'standard', 'strict'], description: 'hook profile (default standard)' },
-        anchors: { type: 'object', description: 'optional AnchorCollection override; defaults to built-ins' },
+        targets: { type: 'array', description: 'AnchorMatchTarget[] ({ path, content?, kind? })' },
+        profile: { type: 'string', enum: ['minimal', 'standard', 'strict'], description: 'hook profile override (defaults to workspace profile)' },
+        anchors: { type: 'object', description: 'optional AnchorCollection override; defaults to workspace effective policy' },
+        domain: { type: 'string', enum: ['security', 'db_migration', 'prod_deploy', 'financial', 'general'] },
+        confidenceScore: { type: 'number' },
       },
       required: ['targets'],
     },
   },
   {
     name: 'list_anchors',
-    description: 'Return the built-in risk anchor library so an agent can introspect the active policy.',
+    description: 'Return the active workspace risk anchor library (built-ins + custom + compiled permissions) so an agent can introspect the active policy.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -104,19 +115,34 @@ function ledgerFile(): string {
   return process.env.NSB_LEDGER ?? path.join(process.cwd(), '.mbf', 'ledger', 'runs.jsonl');
 }
 
-/** Dispatch a tool call by name to the underlying pure function. Exported for tests. */
+/** Dispatch a tool call by name to the underlying governance function. Exported for tests. */
 export function callTool(name: string, args: Record<string, unknown>): unknown {
   switch (name) {
     case 'check_confidence':
       return checkConfidence(args as unknown as CheckConfidenceInput);
     case 'verify_autonomy':
-      return verifyAutonomy(args.score as number, args.thresholds as ConfidenceThresholds);
+      return verifyAutonomy(
+        args.score as number,
+        args.thresholds as ConfidenceThresholds | undefined,
+        {
+          autonomy: args.autonomy as AutonomyConfig | undefined,
+          domain: args.domain as AutonomyDomain | undefined,
+          requestedLevel: typeof args.requestedLevel === 'number' ? args.requestedLevel : undefined,
+          matches: Array.isArray(args.matches) ? (args.matches as AnchorMatch[]) : undefined,
+          targetPaths: Array.isArray(args.targetPaths) ? (args.targetPaths as string[]) : undefined,
+          root: typeof args.root === 'string' ? args.root : process.cwd(),
+        },
+      );
     case 'log_decision':
       return logDecision(args, { ledgerFile: ledgerFile() });
     case 'evaluate_change':
-      return evaluateChangeTool(args as unknown as EvaluateChangeInput);
+      return evaluateChangeTool({
+        ...(args as unknown as EvaluateChangeInput),
+        root: typeof args.root === 'string' ? args.root : process.cwd(),
+        ledgerFile: typeof args.ledgerFile === 'string' ? args.ledgerFile : ledgerFile(),
+      });
     case 'list_anchors':
-      return listAnchors();
+      return listAnchors(typeof args.root === 'string' ? args.root : process.cwd());
     case 'audit_query':
       return auditQuery({
         ledgerFile: ledgerFile(),

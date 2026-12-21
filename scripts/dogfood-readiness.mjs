@@ -9,6 +9,7 @@ const steps = [
   ['nbb-sync', 'node packages/cli/dist/cli.js sync --check'],
   // Dogfood: NBCLI's OWN generated agent files (CLAUDE.md/AGENTS.md/SKILL.md) stay in sync + unedited.
   ['self-portability', 'node packages/cli/dist/cli.js update --check'],
+  ['eval', 'node packages/cli/dist/cli.js eval'],
   ['typecheck', 'pnpm typecheck'],
   ['lint', 'pnpm lint'],
   ['test', 'pnpm test'],
@@ -17,12 +18,14 @@ const steps = [
 
 const failed = [];
 for (const [name, cmd] of steps) {
-  process.stdout.write(`[dogfood] ${name.padEnd(10)} ... `);
+  process.stdout.write(`[dogfood] ${name.padEnd(16)} ... `);
   try {
     execSync(cmd, { stdio: 'pipe' });
     console.log('PASS');
-  } catch {
+  } catch (err) {
     console.log('FAIL');
+    const out = `${err?.stdout?.toString?.() ?? ''}${err?.stderr?.toString?.() ?? ''}`.trim();
+    if (out) console.error(out.split('\n').slice(-15).join('\n'));
     failed.push(name);
   }
 }

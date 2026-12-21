@@ -17,6 +17,7 @@
         "reason": { "type": "string" },
         "target": { "type": "string", "enum": ["path", "content", "any"] },
         "match": { "type": "string", "enum": ["substring", "regex", "glob"] },
+        "surface": { "type": "string", "enum": ["bash_or_exec", "any_file", "control_plane"] },
         "enforce": { "type": "boolean" }
       },
       "additionalProperties": false

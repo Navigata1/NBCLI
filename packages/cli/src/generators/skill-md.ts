@@ -13,7 +13,7 @@ export const generateSkillMd = (config: GovernanceConfig, anchors: AnchorCollect
   return `---
 name: north-star-build
 description: Governed-autonomy guardrails (confidence calibration, risk anchors, hook profile, budgets, permissions) compiled from .mbf/mbf-governance.yaml. Use before file changes, when touching risky paths (auth/secrets/migrations), or before autonomous multi-step work.
-license: CC-BY-NC-SA-4.0
+license: MIT
 ---
 
 # North Star Build (Claude Skill)

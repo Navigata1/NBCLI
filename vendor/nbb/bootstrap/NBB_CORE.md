@@ -7,7 +7,7 @@
 
 > **The compass for AI-native development.** "Build with intention. Ship with confidence."
 > This page is the ALWAYS-RESIDENT layer. Everything heavier loads ON DEMAND.
-> NBB = Northstar Boot-strap edition. License: CC BY-NC-SA 4.0 (c) North Star Build / @NavigatingTruth.
+> NBB = Northstar Boot-strap edition. Core/templates/governance/scripts: MIT (`LICENSE-CORE`, commercial embedding permitted). Long-form Blueprint & MBF books: CC BY-NC-SA 4.0 (`LICENSE`). (c) North Star Build / @NavigatingTruth.
 
 ---
 
@@ -79,13 +79,13 @@ If your need is not here, THEN load `BRIDGE.md` (full decision tree + matrix).
 | choose a database | MBF Category 15-17 |
 | add authentication | Blueprint Part X (Sec 47) + MBF Category 50 |
 | secure the app | Blueprint Part X (Sec 46-49) + MBF Category 50-53 |
-| add payments | MBF Category 49 (use Stripe restricted keys — see Safety) |
+| add payments | MBF Category 51 (use Stripe restricted keys — see Safety) |
 | build RAG | MBF Category 29 + Blueprint Part IV |
 | build agents / multi-agent | Blueprint Part V (Sec 20-23) + MBF Category 30-31 |
 | integrate tools / MCP | Blueprint Part VI (Sec 24-27) + skill `mcp-builder` |
 | manage long context / compress | Blueprint Sec 16, 20 + MBF Category 34 |
 | test | Blueprint Part IX (Sec 42-45) + MBF Category 46 |
-| deploy / CI-CD / observe | Blueprint Part XI (Sec 50-53) + MBF Category 43 |
+| deploy / CI-CD / observe | Blueprint Part XI (Sec 50-53) + MBF Category 43, 55 |
 | pick a model | Blueprint Sec 13 + MBF Category 33 |
 | orchestrate parallel agents | skill `parallel-agent` |
 | work safely with a human | Blueprint Part XIV (Human-Agent Collaboration) |
@@ -105,7 +105,7 @@ Rules: never load full Blueprint + full MBF simultaneously. Skim, do not consume
 Unload a section when you are done with that topic. Watch context % to avoid
 auto-compaction. Per-Part token budgets are MEASURED in
 `bootstrap/context-budget.json` (rules: `docs/TOKENOMICS.md`); loading the full
-framework is ~258k tokens and exceeds a 200k window, so lazy-loading is mandatory.
+framework is ~272k tokens and exceeds a 200k window, so lazy-loading is mandatory.
 
 ---
 
@@ -165,5 +165,9 @@ workflow (RALPH-style loop) until a human has run it manually enough times.
 Use `NS Section <N>` and `MBF Category <N>` (stable). Use `NS Part <Roman>` for
 coarse pointers. Avoid bare subsection numbers in prose; include the title.
 BRIDGE.md is the canonical cross-reference map — update it when sections move.
+
+---
+
+> **License:** This portable core (`bootstrap/NBB_CORE.md`, `CLAUDE.md`, `AGENTS.md`, `SKILL.md`, `dist/NBB_BOOTSTRAP.md`), `HARD_STOPS.md`, `docs/governance/`, and `scripts/` are **MIT** (`LICENSE-CORE`) — commercial projects embedding NBB core inherit MIT. Long-form Blueprint & MBF books remain CC BY-NC-SA 4.0 (`LICENSE`).
 
 <!-- NBB_CORE_BODY_END -->

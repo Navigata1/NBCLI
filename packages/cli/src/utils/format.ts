@@ -1,19 +1,50 @@
 import type {
   AnchorCollection,
+  AnchorRule,
   BudgetConfig,
   ConfidenceThresholds,
   HookProfile,
   PermissionConfig,
 } from '@nsb/core';
 
-export const formatThresholds = (thresholds: ConfidenceThresholds) =>
-  `High >= ${thresholds.high.toFixed(2)} | Medium >= ${thresholds.medium.toFixed(2)} | Low >= ${thresholds.low.toFixed(2)} | Uncertain < ${thresholds.low.toFixed(2)}`;
+export const formatThresholds = (thresholds: ConfidenceThresholds) => {
+  const uncertainPart =
+    thresholds.uncertain > 0
+      ? `Uncertain <= ${thresholds.uncertain.toFixed(2)} (or < ${thresholds.low.toFixed(2)})`
+      : `Uncertain < ${thresholds.low.toFixed(2)}`;
+  return `High >= ${thresholds.high.toFixed(2)} | Medium >= ${thresholds.medium.toFixed(2)} | Low >= ${thresholds.low.toFixed(2)} | ${uncertainPart}`;
+};
+
+const formatPatternPreview = (pattern: string): string =>
+  pattern.startsWith('regex:') ? `/${pattern.slice(6)}/` : pattern;
+
+const summarizeRule = (rule: AnchorRule): string => {
+  const scope = rule.surface ?? rule.target ?? 'any';
+  const mode = rule.enforce ? 'enforced' : 'advisory';
+  const adj = rule.adjustment.toFixed(2);
+  // Path-targeted rules and bash_or_exec rules cannot self-trigger on Markdown instruction files,
+  // so emit their concrete patterns verbatim. For general content/any rules, emit the concrete
+  // rule id, reason, and trigger count so the model sees every active rule without embedding raw
+  // content trigger strings into CLAUDE.md/AGENTS.md.
+  const safeToShowPatterns = rule.target === 'path' || rule.surface === 'bash_or_exec';
+  if (safeToShowPatterns && rule.patterns.length > 0) {
+    const shown = rule.patterns.slice(0, 4).map(formatPatternPreview).join(', ');
+    const more = rule.patterns.length > 4 ? `, +${rule.patterns.length - 4} more` : '';
+    return `  - ${rule.id} [${scope}, ${mode}, ${adj}]: ${shown}${more}`;
+  }
+  return `  - ${rule.id} [${scope}, ${mode}, ${adj}]: ${rule.reason} (${rule.patterns.length} pattern${rule.patterns.length === 1 ? '' : 's'})`;
+};
 
 export const summarizeAnchors = (anchors: AnchorCollection) => {
-  const entries = Object.entries(anchors).map(
-    ([category, rules]) => `${category} (${rules.length})`,
-  );
-  return entries.length > 0 ? entries.join(', ') : 'none';
+  const entries = Object.entries(anchors).filter(([, rules]) => rules.length > 0);
+  if (entries.length === 0) return 'none';
+  return entries
+    .map(([category, rules]) => {
+      const header = `${category} (${rules.length})`;
+      const detail = rules.map(summarizeRule).join('\n');
+      return `- ${header}\n${detail}`;
+    })
+    .join('\n');
 };
 
 const HOOK_PROFILE_RULES: Record<HookProfile, string[]> = {

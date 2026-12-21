@@ -4,28 +4,28 @@
   "components": {
     "core_always_resident": {
       "path": "CLAUDE.md",
-      "bytes": 8165,
-      "est_tokens": 2032
+      "bytes": 8630,
+      "est_tokens": 2148
     },
     "bridge_navigation": {
       "path": "BRIDGE.md",
-      "bytes": 61632,
-      "est_tokens": 12659
+      "bytes": 62012,
+      "est_tokens": 12750
     },
     "bootstrap_deep": {
       "path": "NORTH_STAR_BOOTSTRAP.md",
-      "bytes": 85835,
-      "est_tokens": 16330
+      "bytes": 83548,
+      "est_tokens": 15878
     },
     "blueprint_full": {
       "path": "north-star-blueprint/NORTH_STAR_BLUEPRINT_v6.5.md",
-      "bytes": 1031632,
-      "est_tokens": 189482
+      "bytes": 1031666,
+      "est_tokens": 189490
     },
     "mbf_full": {
       "path": "master-build-framework/MASTER_BUILD_FRAMEWORK_v2.5.md",
-      "bytes": 169383,
-      "est_tokens": 39869
+      "bytes": 227171,
+      "est_tokens": 54261
     }
   },
   "blueprint_parts": [
@@ -36,8 +36,8 @@
     },
     {
       "part": "PART II: PRIMITIVE EXECUTION FRAMEWORK",
-      "bytes": 108425,
-      "est_tokens": 19847
+      "bytes": 108432,
+      "est_tokens": 19849
     },
     {
       "part": "PART III: DOCUMENTATION & WORKFLOW",
@@ -96,16 +96,16 @@
     },
     {
       "part": "PART XIV: HUMAN-AGENT COLLABORATION",
-      "bytes": 31056,
-      "est_tokens": 5842
+      "bytes": 31080,
+      "est_tokens": 5848
     }
   ],
   "reference_build": {
     "task": "start a project",
-    "before_load_all_tokens": 258340,
-    "after_tier1_core_tokens": 2032,
-    "pct_of_window_before": 129.2,
-    "pct_of_window_after": 1.02,
+    "before_load_all_tokens": 272379,
+    "after_tier1_core_tokens": 2148,
+    "pct_of_window_before": 136.2,
+    "pct_of_window_after": 1.07,
     "always_resident_reduction_pct": 99.21,
     "full_exceeds_window": true
   }

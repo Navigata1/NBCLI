@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AnchorCollection, GovernanceConfig } from '@nsb/core';
 import { evaluateSkill } from '../../src/commands/skill';
+import { getGenerator } from '../../src/generators/registry';
 import { generateSkillMd } from '../../src/generators/skill-md';
 
 const config: GovernanceConfig = {
@@ -18,11 +19,14 @@ const anchors: AnchorCollection = {
 };
 
 describe('generateSkillMd', () => {
-  it('emits valid SKILL.md frontmatter (name + description)', () => {
+  it('emits valid SKILL.md frontmatter (name + description + MIT license) matching folder name', () => {
     const md = generateSkillMd(config, anchors);
     expect(md.startsWith('---\n')).toBe(true);
     expect(md).toMatch(/name:\s*north-star-build/);
     expect(md).toMatch(/description:\s*.+/);
+    expect(md).toMatch(/license:\s*MIT/);
+    expect(md).not.toContain('CC-BY-NC-SA');
+    expect(getGenerator('skill')?.relPath).toContain('north-star-build');
   });
 });
 

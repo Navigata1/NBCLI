@@ -1,32 +1,15 @@
 import { Command } from 'commander';
 import path from 'path';
 import { existsSync, readFileSync, readdirSync } from 'fs';
-import { parse } from 'yaml';
 import Table from 'cli-table3';
-import type { AnchorCollection, HookProfile } from '@nsb/core';
-import { evaluateChange, matchAnchors, scoreEval } from '@nsb/core';
+import type { HookProfile } from '@nsb/core';
+import { evaluateChange, loadEffectivePolicy, matchAnchors, scoreEval } from '@nsb/core';
 import { getBuiltInAnchors } from '@nsb/anchors';
-import { mergeAnchors } from '../utils/anchors';
 import { DEFAULT_FIXTURES, type EvalFixture } from '../evals/fixtures';
 import { log } from '../utils/logger';
 import { emitJson } from '../utils/output';
 import { printMini } from '../utils/banner';
 import { colors, icons } from '../utils/theme';
-
-function loadAnchors(root: string): AnchorCollection {
-  const builtIn = getBuiltInAnchors();
-  const customPath = path.resolve(root, '.mbf', 'custom-anchors.yaml');
-  let custom: AnchorCollection = {};
-  if (existsSync(customPath)) {
-    try {
-      const parsed = parse(readFileSync(customPath, 'utf-8'));
-      if (parsed && typeof parsed === 'object') custom = parsed as AnchorCollection;
-    } catch {
-      /* ignore */
-    }
-  }
-  return mergeAnchors(builtIn, custom).merged;
-}
 
 // Optional project fixtures: .mbf/eval/*.json (each a fixture or array of fixtures).
 function projectFixtures(root: string): EvalFixture[] {
@@ -69,12 +52,23 @@ export const evalCommand = new Command('eval')
     if (profile !== 'strict' && !options.json) {
       log.warn('Bundled fixtures are labeled for the strict profile — results under other profiles may differ.');
     }
-    const anchors = loadAnchors(root);
+    const policy = loadEffectivePolicy(root, {
+      builtInAnchors: getBuiltInAnchors(),
+      profileOverride: profile,
+    });
     const fixtures = [...DEFAULT_FIXTURES, ...projectFixtures(root)];
 
     const cases = fixtures.map((f) => {
-      const matches = matchAnchors(anchors, [{ path: f.path, content: f.content }]);
-      return { name: f.name, expected: f.expect, actual: evaluateChange(matches, profile).verdict };
+      const matches = matchAnchors(policy.anchors, [{ path: f.path, content: f.content, kind: f.kind }]);
+      return {
+        name: f.name,
+        expected: f.expect,
+        actual: evaluateChange(matches, profile, {
+          disabledHooks: policy.disabledHooks,
+          autonomy: policy.config?.autonomy,
+          targetPaths: [f.path],
+        }).verdict,
+      };
     });
     const score = scoreEval(cases);
 

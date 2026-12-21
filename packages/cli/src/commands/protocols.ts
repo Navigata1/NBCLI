@@ -1,6 +1,6 @@
 import { Command } from 'commander';
 import path from 'path';
-import { mkdirSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { log } from '../utils/logger';
 import { printMini } from '../utils/banner';
 import { colors } from '../utils/theme';
@@ -67,8 +67,36 @@ const INTEGRATIONS = [
   { file: 'PROTOCOLS.md', build: buildProtocolsGuide, label: 'MCP/ACP/A2A/AG-UI/A2UI guidance' },
 ];
 
+function wireRootMcpConfig(root: string): string {
+  const mcpPath = path.resolve(root, '.mcp.json');
+  let existing: Record<string, unknown> = {};
+  if (existsSync(mcpPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(mcpPath, 'utf-8'));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        existing = parsed as Record<string, unknown>;
+      }
+    } catch {
+      existing = {};
+    }
+  }
+  const existingServers =
+    existing.mcpServers && typeof existing.mcpServers === 'object' && !Array.isArray(existing.mcpServers)
+      ? (existing.mcpServers as Record<string, unknown>)
+      : {};
+  const next = {
+    ...existing,
+    mcpServers: {
+      ...existingServers,
+      'north-star': { command: 'nsb-mcp' },
+    },
+  };
+  writeFileSync(mcpPath, `${JSON.stringify(next, null, 2)}\n`, 'utf-8');
+  return mcpPath;
+}
+
 export const protocolsCommand = new Command('protocols')
-  .description('Emit interop-protocol + memory scaffolding (.mbf/integrations) — MCP wiring, memory backend, guidance')
+  .description('Emit interop-protocol + memory scaffolding (.mcp.json + .mbf/integrations) — MCP wiring, memory backend, guidance')
   .argument('[action]', 'emit | list', 'list')
   .action((action: string) => {
     printMini();
@@ -78,13 +106,15 @@ export const protocolsCommand = new Command('protocols')
     if (action === 'emit') {
       mkdirSync(dir, { recursive: true });
       for (const { file, build } of INTEGRATIONS) writeFileSync(path.join(dir, file), build());
-      log.success(`Emitted ${INTEGRATIONS.length} integration artifacts -> .mbf/integrations/`);
-      log.dim('ACP/IDE hosts reach NBCLI governance via the MCP server (mcp.json). A2A/AG-UI/A2UI are guidance.');
+      wireRootMcpConfig(root);
+      log.success(`Emitted .mcp.json + ${INTEGRATIONS.length} integration artifacts -> .mbf/integrations/`);
+      log.dim('ACP/IDE hosts reach NBCLI governance via the MCP server (.mcp.json / .mbf/integrations/mcp.json). A2A/AG-UI/A2UI are guidance.');
       return;
     }
 
     log.subheader('Interop scaffolding NBCLI emits (`nsb protocols emit`)');
     log.blank();
+    log.keyValue('.mcp.json', colors.dim('project-root MCP host config (auto-detected by hosts, preview, and home)'));
     INTEGRATIONS.forEach((i) => log.keyValue(`.mbf/integrations/${i.file}`, colors.dim(i.label)));
     log.blank();
     log.dim('NBCLI emits wiring + guidance; it does not run A2A/AG-UI/A2UI/ACP runtimes (honest).');

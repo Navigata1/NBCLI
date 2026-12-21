@@ -22,12 +22,15 @@ describe.skipIf(!cliBuilt)('cli e2e protocols emit', () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('emits MCP host config, memory backend, and the protocols guide', () => {
+  it('emits .mcp.json + MCP host config, memory backend, and the protocols guide aligned with preview/home', () => {
     run('protocols emit');
     const base = path.join(dir, '.mbf', 'integrations');
+    expect(existsSync(path.join(dir, '.mcp.json'))).toBe(true);
     expect(existsSync(path.join(base, 'mcp.json'))).toBe(true);
     expect(existsSync(path.join(base, 'memory-backend.json'))).toBe(true);
     expect(existsSync(path.join(base, 'PROTOCOLS.md'))).toBe(true);
+    expect(JSON.parse(readFileSync(path.join(dir, '.mcp.json'), 'utf-8')).mcpServers['north-star'].command).toBe('nsb-mcp');
     expect(JSON.parse(readFileSync(path.join(base, 'mcp.json'), 'utf-8')).mcpServers['north-star'].command).toBe('nsb-mcp');
+    expect(run('preview')).toContain('project wired: yes');
   });
 });

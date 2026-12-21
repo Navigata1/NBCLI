@@ -2,7 +2,20 @@ Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License
 
 Copyright (c) 2025 North Star Build
 
-This work is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License.
+DUAL-LICENSE SCOPE (ADR-001 Resolution):
+  - This CC BY-NC-SA 4.0 license covers the long-form narrative methodology
+    and reference books in this repository: north-star-blueprint/ (and its
+    authored segments), master-build-framework/ (and its authored segments),
+    BRIDGE.md, NORTH_STAR_BOOTSTRAP.md, and GLOBAL_IDE_RULES.md.
+  - The compiled/embeddable core templates, governance specifications, schemas
+    and pack manifests, hooks, and scripts (bootstrap/NBB_CORE.md, CLAUDE.md,
+    AGENTS.md, SKILL.md, dist/NBB_BOOTSTRAP.md, HARD_STOPS.md, docs/governance/,
+    scripts/, .claude/settings.json, .claude/hooks/, examples/.claude/,
+    packs/*.json, and .github/workflows/) are separately licensed under the
+    MIT License in LICENSE-CORE so commercial projects embedding NBB core
+    inherit MIT without NonCommercial or ShareAlike obligations.
+
+This work (as scoped above) is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License.
 
 You are free to:
 

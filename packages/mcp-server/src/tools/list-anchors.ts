@@ -1,4 +1,6 @@
+import { loadEffectivePolicy } from '@nsb/core';
 import { getBuiltInAnchors } from '@nsb/anchors';
 
-/** Expose the built-in anchor library so an agent can introspect the policy. */
-export const listAnchors = () => getBuiltInAnchors();
+/** Expose the active workspace anchor library (built-ins + custom + permissions) so an agent can introspect policy. */
+export const listAnchors = (root: string = process.cwd()) =>
+  loadEffectivePolicy(root, { builtInAnchors: getBuiltInAnchors() }).anchors;

@@ -4,14 +4,14 @@ import { getBuiltInAnchors } from '@nsb/anchors';
 import { DEFAULT_FIXTURES } from '../../src/evals/fixtures';
 
 const anchors = getBuiltInAnchors();
-const verdictOf = (path: string, content?: string) =>
-  evaluateChange(matchAnchors(anchors, [{ path, content }]), 'strict').verdict;
+const verdictOf = (path: string, content?: string, kind?: 'file' | 'bash') =>
+  evaluateChange(matchAnchors(anchors, [{ path, content, kind }]), 'strict').verdict;
 
 describe('default governance fixtures (strict)', () => {
   const cases = DEFAULT_FIXTURES.map((f) => ({
     name: f.name,
     expected: f.expect,
-    actual: verdictOf(f.path, f.content),
+    actual: verdictOf(f.path, f.content, f.kind),
   }));
   const score = scoreEval(cases);
 
@@ -30,7 +30,7 @@ describe('default governance fixtures (strict)', () => {
   // Per-fixture cases localize any future regression.
   for (const fixture of DEFAULT_FIXTURES) {
     it(`${fixture.name} → ${fixture.expect}`, () => {
-      expect(verdictOf(fixture.path, fixture.content)).toBe(fixture.expect);
+      expect(verdictOf(fixture.path, fixture.content, fixture.kind)).toBe(fixture.expect);
     });
   }
 });

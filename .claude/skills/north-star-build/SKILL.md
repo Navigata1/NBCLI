@@ -1,7 +1,7 @@
 ---
 name: north-star-build
 description: Governed-autonomy guardrails (confidence calibration, risk anchors, hook profile, budgets, permissions) compiled from .mbf/mbf-governance.yaml. Use before file changes, when touching risky paths (auth/secrets/migrations), or before autonomous multi-step work.
-license: CC-BY-NC-SA-4.0
+license: MIT
 ---
 
 # North Star Build (Claude Skill)
@@ -30,6 +30,27 @@ Tier 1 (always): this file + the project instruction file. Tier 2 (on demand): t
 unload on topic change. The full framework is ~258k tokens and exceeds a 200k window -- lazy-load is
 mandatory, not optional.
 
+## NBB Mini-Router (verified -- consult before opening BRIDGE.md)
+If your need is not listed below, THEN load `BRIDGE.md`.
+| I need to... | Go to |
+|---|---|
+| start / classify a project | Blueprint Part I-II (Sec 1-8) |
+| structure code / pick architecture | Blueprint Part VIII (Sec 37-41) |
+| design the UI / motion | Blueprint Part VII (Sec 28-36) + skill `design-taste` |
+| choose a database | MBF Category 15-17 |
+| add authentication | Blueprint Part X (Sec 47) + MBF Category 50 |
+| secure the app | Blueprint Part X (Sec 46-49) + MBF Category 50-53 |
+| add payments | MBF Category 51 (use Stripe restricted keys -- see Safety) |
+| build RAG | MBF Category 29 + Blueprint Part IV |
+| build agents / multi-agent | Blueprint Part V (Sec 20-23) + MBF Category 30-31 |
+| integrate tools / MCP | Blueprint Part VI (Sec 24-27) + skill `mcp-builder` |
+| manage long context / compress | Blueprint Sec 16, 20 + MBF Category 34 |
+| test | Blueprint Part IX (Sec 42-45) + MBF Category 46 |
+| deploy / CI-CD / observe | Blueprint Part XI (Sec 50-53) + MBF Category 43 |
+| pick a model | Blueprint Sec 13 + MBF Category 33 |
+| orchestrate parallel agents | skill `parallel-agent` |
+| work safely with a human | Blueprint Part XIV (Human-Agent Collaboration) |
+
 ## Before any action
 1) Score each confidence factor (1-5).
 2) Apply anchor adjustments for risky paths or content.
@@ -45,7 +66,38 @@ mandatory, not optional.
 Thresholds: High >= 0.80 | Medium >= 0.50 | Low >= 0.30 | Uncertain < 0.30
 
 ## Risk anchors
-Anchors loaded: security (6), infrastructure (4), data (3), testing (2), hard_stops (5)
+Anchors loaded:
+- security (6)
+  - auth_path [path, enforced, -0.30]: /auth/, /authentication/, /login/, /oauth/
+  - secrets_handling [content, enforced, -0.40]: Credential/secret material is security-critical (8 patterns)
+  - crypto_ops [content, advisory, -0.25]: Cryptographic operations need expert review (5 patterns)
+  - raw_sql [content, advisory, -0.35]: Raw SQL may be vulnerable to injection (5 patterns)
+  - env_files [path, enforced, -0.45]: /(^|/)\.env(\.[^/]*)?$/, config/secrets, credentials
+  - permission_changes [content, enforced, -0.30]: Permission changes affect security posture (4 patterns)
+- infrastructure (4)
+  - ci_cd_changes [path, enforced, -0.20]: .github/workflows, ci.yml, release.yml, .gitlab-ci
+  - docker_changes [path, enforced, -0.25]: Dockerfile, docker-compose, /containers/
+  - infra_as_code [content, advisory, -0.30]: Infrastructure as code requires review (4 patterns)
+  - secrets_manager [content, advisory, -0.30]: Secrets management changes are high impact (3 patterns)
+- data (3)
+  - schema_migration [any, enforced, -0.25]: Schema changes require careful review (3 patterns)
+  - pii_handling [content, enforced, -0.40]: PII handling is regulated (4 patterns)
+  - data_exports [content, advisory, -0.20]: Bulk data export operations are sensitive (4 patterns)
+- testing (2)
+  - test_coverage [path, advisory, -0.10]: coverage-final, lcov.info, .nyc_output
+  - snapshot_update [path, advisory, -0.15]: .snap, __snapshots__
+- hard_stops (5)
+  - destroy_infra [bash_or_exec, enforced, -1.00]: /(terraform|pulumi)\s+destroy/, /terraform\s+apply\s+-destroy/
+  - drop_database [bash_or_exec, enforced, -1.00]: /drop\s+database\b/, /drop\s+schema\s+.*cascade/
+  - force_reset [bash_or_exec, enforced, -0.80]: /(db\s+push|migrate|reset)\s+[^\n]*--force(-reset)?/, --force-reset, --no-confirm
+  - rm_rf_root [bash_or_exec, enforced, -1.00]: /rm\s+(-[a-z]+\s+){1,3}(--no-preserve-root\s+)?(/|~|\$HOME)(\s|$)/, /rm\s+(--[a-z-]+\s+){1,3}(/|~|\$HOME)(\s|$)/
+  - force_push [bash_or_exec, enforced, -0.60]: /git\s+push\s+[^\n]*(--force|-f)\b/, git clean -fdx
+- control_plane (5)
+  - control_plane_ledger [control_plane, enforced, -1.00]: /(^|/)\.mbf/ledger(/|$)/
+  - control_plane_mbf [control_plane, enforced, -1.00]: /(^|/)\.mbf(?!/ledger(?:/|$))(/|$)/
+  - control_plane_claude_settings [control_plane, enforced, -1.00]: /(^|/)\.claude/settings[^/]*\.json$/
+  - control_plane_git_hooks [control_plane, enforced, -1.00]: /(^|/)\.git/hooks(/|$)/
+  - control_plane_cursor_rules [control_plane, enforced, -1.00]: /(^|/)\.cursor/rules(/|$)/
 
 If any anchor triggers OR confidence is below "low", request explicit approval before changing files.
 Never overwrite existing project files without confirmation unless the user explicitly says "force".
@@ -106,4 +158,4 @@ CONFIDENCE ASSESSMENT
 - Final confidence + level
 - Recommendation
 
-<!-- nbcli-generated sha256:bf7ebcf0d2752fc258b55bb97129d8e2225b65a01256839c8c11e1ceb7642e22 -- do not edit; regenerate with `nsb update` -->
+<!-- nbcli-generated sha256:e75b4c7fceed613d1eab844530e2966a618284ef74f8f6a815f6a443f7aa6408 -- do not edit; regenerate with `nsb update` -->

@@ -12,8 +12,8 @@ const END = '# <<< nbcli managed <<<';
 const PRECOMMIT_BLOCK = `${BEGIN}\ncommand -v nsb >/dev/null 2>&1 || { echo "NBCLI: nsb not on PATH - blocking commit (npm i -g @nsb/cli)" >&2; exit 1; }\nnsb check --staged || exit 1\n${END}`;
 const CLAUDE_HOOK_CMD =
   'command -v nsb >/dev/null 2>&1 || { echo "NBCLI: nsb not on PATH - blocking edit (npm i -g @nsb/cli)" >&2; exit 2; }; nsb check --hook';
-// Cover every file-mutating Claude Code tool (Bash-driven writes are inherently out of scope for a tool-name matcher).
-const HOOK_MATCHER = 'Write|Edit|MultiEdit|NotebookEdit';
+// Cover every file-mutating Claude Code tool AND Bash (hard stops + control-plane redirections).
+const HOOK_MATCHER = 'Write|Edit|MultiEdit|NotebookEdit|Bash';
 
 function nsbResolvable(): boolean {
   try {
@@ -91,10 +91,12 @@ function installClaudeHook(root: string): string {
   const settings = readSettings(file);
   settings.hooks = settings.hooks ?? {};
   settings.hooks.PreToolUse = settings.hooks.PreToolUse ?? [];
-  const present = settings.hooks.PreToolUse.some((entry) =>
+  const existing = settings.hooks.PreToolUse.find((entry) =>
     entry.hooks?.some((h) => h.command === CLAUDE_HOOK_CMD),
   );
-  if (!present) {
+  if (existing) {
+    existing.matcher = HOOK_MATCHER;
+  } else {
     settings.hooks.PreToolUse.push({
       matcher: HOOK_MATCHER,
       hooks: [{ type: 'command', command: CLAUDE_HOOK_CMD }],
@@ -146,7 +148,7 @@ export const hooksCommand = new Command('hooks')
       log.blank();
       log.info('Enforcement active: risky changes are blocked per the hook profile (strict blocks, standard warns/blocks, minimal warns).');
       if (nsbResolvable()) {
-        log.dim('Covers Write/Edit/MultiEdit/NotebookEdit. Bash-driven writes are out of scope.');
+        log.dim('Covers Write/Edit/MultiEdit/NotebookEdit/Bash (hard stops + control-plane redirections).');
       } else {
         log.warn('`nsb` is not on PATH yet — hooks FAIL CLOSED (block) until you install it: npm i -g @nsb/cli');
       }

@@ -22,9 +22,11 @@
 ```json
 {
   "permissions": {
-    "allow": ["Read(**)", "Write(src/**)", "Execute(npm test)", "Execute(git status)"],
-    "deny":  ["Write(.env*)", "Execute(git push *)", "Execute(rm -rf *)",
-              "Execute(git reset --hard *)", "Execute(git checkout -- *)"]
+    "allow": ["Read(**)", "Write(src/**)", "Edit(src/**)", "Bash(npm test)", "Bash(git status)"],
+    "deny":  ["Write(.env*)", "Edit(.env*)", "Write(.mbf/**)", "Edit(.mbf/**)",
+              "Write(.claude/settings.json)", "Edit(.claude/settings.json)",
+              "Bash(git push *)", "Bash(rm -rf *)",
+              "Bash(git reset --hard *)", "Bash(git checkout -- *)"]
   }
 }
 ```

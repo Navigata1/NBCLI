@@ -43,8 +43,8 @@ conflates two licenses.
 |-------|-------|
 | Repository | `https://github.com/Navigata1/NBB` (public) |
 | Default branch | `main` |
-| **Pinned commit SHA** | **`282028336df169d73e49a2d3b6a12acc95896399`** |
-| Pinned-commit date | 2026-06-07T07:47:40Z (verified via `gh api repos/Navigata1/NBB/commits/main`) |
+| **Pinned commit SHA** | **`f92d61607be030a2084c8d48b1ad0ad073bd9921`** |
+| Pinned-commit date | 2026-12-21 (NBB PR #3 merged; verified via `gh api repos/Navigata1/NBB/commits/main`) |
 | Methodology versions at this SHA | Blueprint **v6.5**, MBF **v2.5**, Bootstrap/NBB_CORE single-source (`scripts/build_bootstrap.sh --check`) |
 
 All NBB content used by this re-alignment is read from this exact SHA. Drift is prevented by a
@@ -76,16 +76,21 @@ If a slice ever feels like a wholesale rewrite of one of these, STOP and report 
    (Slice 4); skills supply-chain parity (Slice 5); self-application (Slice 6); honest assessment +
    drift guard (Slice 7).
 
-## License seam (handle explicitly; not legal advice)
+## License seam (RESOLVED — Decision #3)
 
-- **NBB methodology content** (and any NBCLI-emitted text derived from it): **CC BY-NC-SA 4.0** —
-  NonCommercial + ShareAlike + Attribution to `@NavigatingTruth` / North Star Build.
 - **NBCLI engine code** (`packages/**` TypeScript, scripts, CI): **MIT**.
-- The boundary is documented in `LICENSE` / `NOTICE` (Slice 1). Generated methodology/bootstrap
-  files carry the CC BY-NC-SA notice + attribution; engine code stays MIT.
-- **OWNER ACTION (flagged, not resolved here):** confirm the CC BY-NC-SA <-> MIT interaction for a
-  distributed tool that *emits* NC-licensed content. This ADR records the structural separation; the
-  owner should confirm the licensing posture before any commercial distribution.
+- **NBB compiled core files & governance schemas** (`bootstrap/NBB_CORE.md`, `HARD_STOPS.md`,
+  `docs/governance/*`, `docs/protocols/*`, `scripts/vet_skill.sh`, `bootstrap/context-budget.json`)
+  and **all NBCLI-generated project files** (`CLAUDE.md`, `AGENTS.md`, `.cursor/rules/mbf.mdc`,
+  `.claude/skills/north-star-build/SKILL.md`, etc.): dual-licensed under **MIT** via NBB's
+  `LICENSE-CORE`, with attribution to `@NavigatingTruth` / North Star Build. Commercial and
+  open-source repositories running `nsb init` / `nsb update` receive MIT-licensed artifacts (`license: MIT`)
+  with zero CC BY-NC-SA non-commercial taint.
+- **Long-form NBB methodology reference prose** (`NORTH_STAR_BLUEPRINT_v6.5.md`,
+  `MASTER_BUILD_FRAMEWORK_v2.5.md`, and archived `superseded/**` essays): **CC BY-NC-SA 4.0** —
+  NonCommercial + ShareAlike + Attribution to `@NavigatingTruth` / North Star Build.
+- **OWNER ACTION — RESOLVED:** Closed via NBB's MIT `LICENSE-CORE` dual-license for compiled core
+  doctrine and NBCLI-emitted project files; see `NOTICE` and `vendor/nbb/LICENSE-CORE`.
 
 ## Consequences
 

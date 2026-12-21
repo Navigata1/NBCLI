@@ -1,25 +1,26 @@
 # NOTICE — license seam (NBCLI)
 
-NBCLI combines two licensed bodies of work. The boundary is intentional and documented here and in
-`docs/ADR-001-nbb-realignment.md`.
+NBCLI combines two licensed bodies of work under an explicit, resolved boundary documented here and
+in `docs/ADR-001-nbb-realignment.md`.
 
-## MIT — the engine
-All NBCLI engine code is MIT (see root `LICENSE`):
+## MIT — the engine, compiled NBB core, and generated project files
+All NBCLI engine code and NBCLI-generated project files are MIT (see root `LICENSE` and NBB's
+`LICENSE-CORE`):
 - `packages/**` (TypeScript), `scripts/`, CI workflows, build config.
-- Copyright (c) 2024-2026 NorthStarBuild Contributors.
+- `vendor/nbb/**` compiled core doctrine & governance schemas (`bootstrap/NBB_CORE.md`,
+  `HARD_STOPS.md`, `docs/governance/**`, `docs/protocols/**`, `scripts/vet_skill.sh`,
+  `bootstrap/context-budget.json`) under NBB's MIT `LICENSE-CORE` dual-license.
+- All project files emitted by `nsb init` / `nsb update` (`CLAUDE.md`, `AGENTS.md`,
+  `.cursor/rules/mbf.mdc`, `.claude/skills/north-star-build/SKILL.md`, etc.) are stamped
+  `license: MIT` so commercial and open-source user repositories carry zero CC BY-NC-SA taint.
+- Copyright (c) 2024-2026 NorthStarBuild Contributors / @NavigatingTruth.
 
-## CC BY-NC-SA 4.0 — NBB methodology (NonCommercial + ShareAlike + Attribution)
-Methodology / governance-doctrine content derived from NBB (`Navigata1/NBB`) is licensed
-CC BY-NC-SA 4.0, (c) North Star Build / @NavigatingTruth:
-- `vendor/nbb/**` — the pinned NBB doctrine subset (see `vendor/nbb/LICENSE`).
-- `superseded/**` — archived legacy methodology (v6.0 / v2.0).
-- Methodology / bootstrap **text** emitted by `nsb init` that is derived from NBB doctrine carries
-  the same CC BY-NC-SA notice + attribution.
+## CC BY-NC-SA 4.0 — archived long-form methodology prose (NonCommercial + ShareAlike + Attribution)
+Long-form methodology essays (`NORTH_STAR_BLUEPRINT_v6.5.md`, `MASTER_BUILD_FRAMEWORK_v2.5.md`, and
+archived `superseded/**` v6.0 / v2.0 monoliths) remain licensed CC BY-NC-SA 4.0, (c) North Star
+Build / @NavigatingTruth.
 
-The engine code that COMPILES and ENFORCES the methodology is MIT; the methodology TEXT it vendors,
-archives, or emits is CC BY-NC-SA. Attribution: North Star Build / @NavigatingTruth.
-
-## OWNER ACTION (flagged; not legal advice)
-Confirm the CC BY-NC-SA (NonCommercial) <-> MIT interaction for a distributed tool that EMITS
-NC-licensed methodology content, before any commercial distribution. This NOTICE records the
-structural separation; it is not a legal determination.
+## Resolution status
+Resolved per `docs/ADR-001-nbb-realignment.md` (Decision #3): NBB's MIT `LICENSE-CORE` covers the
+compiled core doctrine subset and all NBCLI-emitted project files. Attribution: North Star Build /
+@NavigatingTruth.
