@@ -1,15 +1,17 @@
 import { readFileSync } from 'fs';
 import { parse } from 'yaml';
-import type { AnchorCollection, AnchorRule } from '../types/config';
+import type { AnchorCollection, AnchorRule, AnchorSurface } from '../types/config';
 
-const normalizeRule = (rule: Record<string, unknown>): AnchorRule => {
+const VALID_SURFACES = new Set<AnchorSurface>(['bash_or_exec', 'any_file', 'control_plane']);
+
+export const normalizeRule = (rule: Record<string, unknown>): AnchorRule => {
   const patterns = Array.isArray(rule.patterns)
     ? (rule.patterns as string[])
     : typeof rule.pattern === 'string'
       ? [rule.pattern]
       : [];
 
-  return {
+  const normalized: AnchorRule = {
     id: String(rule.id ?? rule.name ?? 'anchor'),
     patterns,
     adjustment: Number(rule.adjustment ?? 0),
@@ -17,9 +19,19 @@ const normalizeRule = (rule: Record<string, unknown>): AnchorRule => {
     target: (rule.target as AnchorRule['target']) ?? 'any',
     match: (rule.match as AnchorRule['match']) ?? undefined,
   };
+
+  if (typeof rule.enforce === 'boolean') {
+    normalized.enforce = rule.enforce;
+  }
+
+  if (typeof rule.surface === 'string' && VALID_SURFACES.has(rule.surface as AnchorSurface)) {
+    normalized.surface = rule.surface as AnchorSurface;
+  }
+
+  return normalized;
 };
 
-const normalizeCollection = (data: unknown): AnchorCollection => {
+export const normalizeAnchorCollection = (data: unknown): AnchorCollection => {
   if (Array.isArray(data)) {
     return {
       custom: data.map((rule) => normalizeRule(rule as Record<string, unknown>)),
@@ -42,7 +54,7 @@ const normalizeCollection = (data: unknown): AnchorCollection => {
 export const loadAnchorsFromFile = (filePath: string): AnchorCollection => {
   const raw = readFileSync(filePath, 'utf-8');
   const parsed = parse(raw);
-  return normalizeCollection(parsed);
+  return normalizeAnchorCollection(parsed);
 };
 
 export const mergeAnchorCollections = (...collections: AnchorCollection[]): AnchorCollection => {

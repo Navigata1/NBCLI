@@ -4,7 +4,48 @@ import type { AnchorMatch } from '../types/assessment';
 export interface AnchorMatchTarget {
   path: string;
   content?: string;
+  /** Optional surface hint (`bash` for live Bash tool calls, `file` for file edits/reads). */
+  kind?: 'file' | 'bash';
 }
+
+const DOC_EXT_RE = /\.(md|mdx|mdc|txt|rst|adoc)$/i;
+const EXEC_EXT_RE =
+  /\.(sh|bash|zsh|fish|ksh|ps1|bat|cmd|sql|psql|tf|tfvars|hcl|yml|yaml|ts|tsx|mts|cts|js|jsx|mjs|cjs|py|rb|go|rs|java|kt|php|pl|lua|make|mk)$/i;
+const EXEC_BASENAMES = new Set([
+  'makefile',
+  'dockerfile',
+  'jenkinsfile',
+  'justfile',
+  'taskfile',
+  'vagrantfile',
+  'procfile',
+]);
+const EXEC_DIR_RE = /(^|\/)(scripts|bin|\.github\/workflows|\.git\/hooks)\//i;
+
+/**
+ * Determine whether a target represents a live Bash call or an executable/script/SQL/IaC/CI/code
+ * file. Markdown and plain documentation files NEVER match `bash_or_exec`, preventing self-blocking
+ * on generated instruction files such as `CLAUDE.md` / `AGENTS.md` / `HARD_STOPS.md`.
+ */
+export const isBashOrExecTarget = (target: AnchorMatchTarget): boolean => {
+  if (target.kind === 'bash') return true;
+  const normalized = (target.path ?? '').replace(/\\/g, '/');
+  if (normalized === '<bash>' || normalized.startsWith('bash:')) return true;
+  if (DOC_EXT_RE.test(normalized)) return false;
+  if (EXEC_EXT_RE.test(normalized)) return true;
+  const base = normalized.split('/').pop()?.toLowerCase() ?? '';
+  if (EXEC_BASENAMES.has(base)) return true;
+  if (EXEC_DIR_RE.test(normalized)) return true;
+  if (typeof target.content === 'string' && target.content.trimStart().startsWith('#!')) return true;
+  return false;
+};
+
+const ruleAppliesToTarget = (rule: AnchorRule, target: AnchorMatchTarget): boolean => {
+  if (!rule.surface || rule.surface === 'any_file') return true;
+  if (rule.surface === 'bash_or_exec') return isBashOrExecTarget(target);
+  if (rule.surface === 'control_plane') return target.kind !== 'bash';
+  return true;
+};
 
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -15,10 +56,14 @@ const globToRegex = (pattern: string) => {
   return new RegExp(`^${escaped}$`, 'i');
 };
 
+/**
+ * Resolve match type: explicit `match` wins, then `regex:` prefix, then glob (`*`/`?`),
+ * otherwise literal case-insensitive `substring`. Slash-wrapped path segments like `/auth/`
+ * are NOT auto-classified as regex unless `match: 'regex'` or `regex:` prefix is explicit.
+ */
 const resolveMatchType = (pattern: string, match?: AnchorMatchType): AnchorMatchType => {
   if (match) return match;
   if (pattern.startsWith('regex:')) return 'regex';
-  if (pattern.startsWith('/') && pattern.endsWith('/')) return 'regex';
   if (pattern.includes('*') || pattern.includes('?')) return 'glob';
   return 'substring';
 };
@@ -28,7 +73,7 @@ const patternToRegex = (pattern: string, match: AnchorMatchType) => {
     if (pattern.startsWith('regex:')) {
       return new RegExp(pattern.slice(6), 'i');
     }
-    if (pattern.startsWith('/') && pattern.endsWith('/')) {
+    if (pattern.length > 2 && pattern.startsWith('/') && pattern.endsWith('/')) {
       return new RegExp(pattern.slice(1, -1), 'i');
     }
     return new RegExp(pattern, 'i');
@@ -55,12 +100,22 @@ const targetFields = (target?: AnchorTarget) => {
 
 const matchRule = (rule: AnchorRule, targets: AnchorMatchTarget[], source?: string) => {
   const matches: AnchorMatch[] = [];
-  for (const pattern of rule.patterns) {
-    const matchType = resolveMatchType(pattern, rule.match);
-    for (const target of targets) {
-      for (const field of targetFields(rule.target)) {
-        const value = field === 'path' ? target.path : target.content;
+  const seen = new Set<string>();
+  const fields = targetFields(rule.target);
+
+  for (const target of targets) {
+    if (!ruleAppliesToTarget(rule, target)) continue;
+    const targetPath = (target.path ?? '').replace(/\\/g, '/');
+    const dedupKey = `${rule.id}\0${targetPath}`;
+    if (seen.has(dedupKey)) continue;
+
+    let matched = false;
+    for (const pattern of rule.patterns) {
+      const matchType = resolveMatchType(pattern, rule.match);
+      for (const field of fields) {
+        const value = field === 'path' ? targetPath : target.content;
         if (matchesTarget(value, pattern, matchType)) {
+          seen.add(dedupKey);
           matches.push({
             id: rule.id,
             reason: rule.reason,
@@ -69,9 +124,14 @@ const matchRule = (rule: AnchorRule, targets: AnchorMatchTarget[], source?: stri
             target: field,
             source,
             enforce: rule.enforce,
+            surface: rule.surface,
+            targetPath,
           });
+          matched = true;
+          break;
         }
       }
+      if (matched) break;
     }
   }
   return matches;

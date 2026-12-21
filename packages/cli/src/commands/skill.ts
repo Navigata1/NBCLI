@@ -12,7 +12,7 @@ import { log } from '../utils/logger';
 import { printMini } from '../utils/banner';
 import { colors, icons } from '../utils/theme';
 
-const SKILL_REL = path.join('.claude', 'skills', 'north-star', 'SKILL.md');
+const SKILL_REL = path.join('.claude', 'skills', 'north-star-build', 'SKILL.md');
 
 export interface SkillCheck {
   name: string;

@@ -64,15 +64,33 @@ export function buildWorkflowPlan(name: string, goal: string): WorkflowPlan {
   };
 }
 
-/** Lint a workflow plan spec (shape + caps). Pure + testable. */
+function hasNonEmptySpec(singular: unknown, plural: unknown): boolean {
+  if (typeof singular === 'string' && singular.trim().length > 0) return true;
+  if (
+    Array.isArray(plural) &&
+    plural.length > 0 &&
+    plural.every((item) => typeof item === 'string' && item.trim().length > 0)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** Lint a workflow plan spec (shape, caps, typed stage IO, and verification contracts). Pure + testable. */
 export function validateWorkflowPlan(plan: unknown): { valid: boolean; errors: string[] } {
   const errors: string[] = [];
-  if (!plan || typeof plan !== 'object') return { valid: false, errors: ['plan is not an object'] };
-  const p = plan as Partial<WorkflowPlan>;
-  if (typeof p.name !== 'string' || !p.name) errors.push('name: required non-empty string');
-  if (typeof p.goal !== 'string' || !p.goal) errors.push('goal: required non-empty string');
-  if (typeof p.concurrency_cap !== 'number' || p.concurrency_cap < 1) errors.push('concurrency_cap: positive number required');
-  if (typeof p.total_agent_cap !== 'number' || p.total_agent_cap < 1) errors.push('total_agent_cap: positive number required');
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
+    return { valid: false, errors: ['plan is not an object'] };
+  }
+  const p = plan as Partial<WorkflowPlan> & { stages?: unknown };
+  if (typeof p.name !== 'string' || !p.name.trim()) errors.push('name: required non-empty string');
+  if (typeof p.goal !== 'string' || !p.goal.trim()) errors.push('goal: required non-empty string');
+  if (typeof p.concurrency_cap !== 'number' || !Number.isFinite(p.concurrency_cap) || p.concurrency_cap < 1) {
+    errors.push('concurrency_cap: positive number required');
+  }
+  if (typeof p.total_agent_cap !== 'number' || !Number.isFinite(p.total_agent_cap) || p.total_agent_cap < 1) {
+    errors.push('total_agent_cap: positive number required');
+  }
   if (
     typeof p.concurrency_cap === 'number' &&
     typeof p.total_agent_cap === 'number' &&
@@ -80,14 +98,59 @@ export function validateWorkflowPlan(plan: unknown): { valid: boolean; errors: s
   ) {
     errors.push('concurrency_cap must not exceed total_agent_cap');
   }
+  if (typeof p.keep_plan_out_of_context !== 'boolean') {
+    errors.push('keep_plan_out_of_context: boolean required');
+  }
   if (!Array.isArray(p.stages) || p.stages.length === 0) {
     errors.push('stages: non-empty array required');
   } else {
-    p.stages.forEach((s, i) => {
-      if (!s || typeof s.id !== 'string' || !s.id) errors.push(`stages[${i}].id: required`);
-      if (!s || typeof s.description !== 'string') errors.push(`stages[${i}].description: required`);
-      if (!s || typeof s.parallel !== 'boolean') errors.push(`stages[${i}].parallel: boolean required`);
+    const seenIds = new Set<string>();
+    let hasVerificationStage = false;
+    p.stages.forEach((rawStage, i) => {
+      if (!rawStage || typeof rawStage !== 'object' || Array.isArray(rawStage)) {
+        errors.push(`stages[${i}]: stage object required`);
+        return;
+      }
+      const s = rawStage as Record<string, unknown>;
+      if (typeof s.id !== 'string' || !s.id.trim()) {
+        errors.push(`stages[${i}].id: required non-empty string`);
+      } else if (seenIds.has(s.id.trim())) {
+        errors.push(`stages[${i}].id: duplicate stage id "${s.id.trim()}"`);
+      } else {
+        seenIds.add(s.id.trim());
+      }
+      if (typeof s.description !== 'string' || !s.description.trim()) {
+        errors.push(`stages[${i}].description: required non-empty string`);
+      }
+      if (!hasNonEmptySpec(s.input, s.inputs)) {
+        errors.push(`stages[${i}].input: required non-empty input/inputs handoff contract`);
+      }
+      if (!hasNonEmptySpec(s.output, s.outputs)) {
+        errors.push(`stages[${i}].output: required non-empty output/outputs handoff contract`);
+      }
+      if (typeof s.parallel !== 'boolean') {
+        errors.push(`stages[${i}].parallel: boolean required`);
+      }
+      const hasAdversarialFlag = typeof s.adversarial_verify === 'boolean';
+      const hasExplicitCheck =
+        (typeof s.check === 'string' && s.check.trim().length > 0) ||
+        (typeof s.verification === 'string' && s.verification.trim().length > 0);
+      if (!hasAdversarialFlag && !hasExplicitCheck) {
+        errors.push(`stages[${i}].adversarial_verify: boolean (or non-empty check/verification) required`);
+      }
+      if (s.check !== undefined && (typeof s.check !== 'string' || !s.check.trim())) {
+        errors.push(`stages[${i}].check: must be a non-empty string when provided`);
+      }
+      if (s.verification !== undefined && (typeof s.verification !== 'string' || !s.verification.trim())) {
+        errors.push(`stages[${i}].verification: must be a non-empty string when provided`);
+      }
+      if (s.adversarial_verify === true || hasExplicitCheck) {
+        hasVerificationStage = true;
+      }
     });
+    if (!hasVerificationStage) {
+      errors.push('stages: at least one stage must enable adversarial_verify or declare a check/verification gate');
+    }
   }
   return { valid: errors.length === 0, errors };
 }

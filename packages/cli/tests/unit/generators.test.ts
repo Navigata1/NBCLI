@@ -27,9 +27,15 @@ const anchors: AnchorCollection = {
 };
 
 describe('generateClaudeMd', () => {
-  it('includes confidence thresholds and anchors', () => {
+  it('includes confidence thresholds, concrete anchor triggers, and verified NBB Mini-Router', () => {
     const output = generateClaudeMd(config, anchors);
     expect(output).toContain('Thresholds');
     expect(output).toContain('Anchors loaded');
+    // Concrete active trigger summary (not just category counts)
+    expect(output).toContain('auth [path, advisory, -0.30]: /auth/');
+    // Verified NBB Mini-Router (with payments fixed to MBF Category 51, not 49)
+    expect(output).toContain('## NBB Mini-Router');
+    expect(output).toContain('add payments | MBF Category 51');
+    expect(output).not.toContain('MBF Category 49');
   });
 });

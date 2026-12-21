@@ -45,12 +45,20 @@ describe('matchAnchors', () => {
     expect(matches.length).toBe(1);
   });
 
-  it('regex matching with /pattern/ syntax', () => {
+  it('regex matching with /pattern/ syntax requires explicit match: regex', () => {
     const collection: AnchorCollection = {
-      test: [{ id: 'regex', patterns: ['/^src\\/.*\\.ts$/'], adjustment: -0.1, reason: 'Regex', target: 'path' }],
+      test: [{ id: 'regex', patterns: ['/^src\\/.*\\.ts$/'], adjustment: -0.1, reason: 'Regex', target: 'path', match: 'regex' }],
     };
     const matches = matchAnchors(collection, [{ path: 'src/utils.ts' }]);
     expect(matches.length).toBe(1);
+  });
+
+  it('does NOT auto-classify /segment/ strings as regex without match: regex or regex: prefix', () => {
+    const collection: AnchorCollection = {
+      security: [{ id: 'auth_seg', patterns: ['/auth/'], adjustment: -0.3, reason: 'Auth segment', target: 'path' }],
+    };
+    expect(matchAnchors(collection, [{ path: 'src/auth/login.ts' }])).toHaveLength(1);
+    expect(matchAnchors(collection, [{ path: 'src/author/bio.ts' }])).toHaveLength(0);
   });
 
   it('regex matching with regex: prefix', () => {
@@ -78,12 +86,42 @@ describe('matchAnchors', () => {
     expect(matches[0].target).toBe('content');
   });
 
-  it('target: any (default) matches both path and content', () => {
+  it('target: any (default) matches path or content and deduplicates per (rule.id, target.path)', () => {
     const collection: AnchorCollection = {
-      test: [{ id: 'any_target', patterns: ['secret'], adjustment: -0.1, reason: 'Any target' }],
+      test: [{ id: 'any_target', patterns: ['secret', 'token'], adjustment: -0.1, reason: 'Any target' }],
     };
-    const matches = matchAnchors(collection, [{ path: 'secret.ts', content: 'const secret = 1' }]);
-    expect(matches.length).toBe(2);
+    // Both path and content match AND multiple patterns match -> still 1 match (no linear penalty stacking)
+    const both = matchAnchors(collection, [{ path: 'secret.ts', content: 'const secret = token;' }]);
+    expect(both).toHaveLength(1);
+    expect(matchAnchors(collection, [{ path: 'secret.ts', content: 'const x = 1;' }])).toHaveLength(1);
+    expect(matchAnchors(collection, [{ path: 'other.ts', content: 'const secret = 1;' }])).toHaveLength(1);
+    // Distinct files still match independently
+    const twoFiles = matchAnchors(collection, [
+      { path: 'a.ts', content: 'secret' },
+      { path: 'b.ts', content: 'secret' },
+    ]);
+    expect(twoFiles).toHaveLength(2);
+  });
+
+  it('surface: bash_or_exec matches Bash and exec/script/SQL/code files but NEVER Markdown docs', () => {
+    const collection: AnchorCollection = {
+      hard_stops: [
+        {
+          id: 'drop_db',
+          patterns: ['regex:drop\\s+database\\b'],
+          adjustment: -1,
+          reason: 'Hard stop',
+          target: 'content',
+          surface: 'bash_or_exec',
+          enforce: true,
+        },
+      ],
+    };
+    expect(matchAnchors(collection, [{ path: '<bash>', content: 'DROP DATABASE prod;', kind: 'bash' }])).toHaveLength(1);
+    expect(matchAnchors(collection, [{ path: 'db/wipe.sql', content: 'DROP DATABASE prod;' }])).toHaveLength(1);
+    expect(matchAnchors(collection, [{ path: 'scripts/reset.sh', content: 'DROP DATABASE prod;' }])).toHaveLength(1);
+    expect(matchAnchors(collection, [{ path: 'CLAUDE.md', content: 'Never run DROP DATABASE prod;' }])).toHaveLength(0);
+    expect(matchAnchors(collection, [{ path: '.cursor/rules/mbf.mdc', content: 'Never run DROP DATABASE prod;' }])).toHaveLength(0);
   });
 
   it('empty patterns array returns no matches', () => {

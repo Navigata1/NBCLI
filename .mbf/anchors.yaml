@@ -166,6 +166,7 @@ hard_stops:
     reason: "NBB HARD STOP (Tier 5): infrastructure destroy -- present to a human,
       never auto-execute"
     target: content
+    surface: bash_or_exec
     enforce: true
   - id: drop_database
     patterns:
@@ -174,6 +175,7 @@ hard_stops:
     adjustment: -1
     reason: "NBB HARD STOP (Tier 5): destructive database drop"
     target: content
+    surface: bash_or_exec
     enforce: true
   - id: force_reset
     patterns:
@@ -183,6 +185,7 @@ hard_stops:
     adjustment: -0.8
     reason: "NBB HARD STOP (Tier 5): production force-reset / confirmation bypass"
     target: content
+    surface: bash_or_exec
     enforce: true
   - id: rm_rf_root
     patterns:
@@ -191,6 +194,7 @@ hard_stops:
     adjustment: -1
     reason: "NBB HARD STOP (Tier 5): rm -rf on root/home"
     target: content
+    surface: bash_or_exec
     enforce: true
   - id: force_push
     patterns:
@@ -200,4 +204,51 @@ hard_stops:
     reason: "NBB HARD STOP (Tier 4): force-push / git clean -fdx -- blast-radius
       assessment + human confirm"
     target: content
+    surface: bash_or_exec
+    enforce: true
+control_plane:
+  - id: control_plane_ledger
+    patterns:
+      - regex:(^|/)\.mbf/ledger(/|$)
+    adjustment: -1
+    reason: "Control-plane protection: tamper-evident audit ledger (.mbf/ledger/**)
+      is immutable to agents"
+    target: path
+    surface: control_plane
+    enforce: true
+  - id: control_plane_mbf
+    patterns:
+      - regex:(^|/)\.mbf(?!/ledger(?:/|$))(/|$)
+    adjustment: -1
+    reason: "Control-plane protection: governance config (.mbf/**) requires explicit
+      human approval"
+    target: path
+    surface: control_plane
+    enforce: true
+  - id: control_plane_claude_settings
+    patterns:
+      - regex:(^|/)\.claude/settings[^/]*\.json$
+    adjustment: -1
+    reason: "Control-plane protection: Claude settings/hooks
+      (.claude/settings*.json) require human approval"
+    target: path
+    surface: control_plane
+    enforce: true
+  - id: control_plane_git_hooks
+    patterns:
+      - regex:(^|/)\.git/hooks(/|$)
+    adjustment: -1
+    reason: "Control-plane protection: git hooks (.git/hooks/**) require explicit
+      human approval"
+    target: path
+    surface: control_plane
+    enforce: true
+  - id: control_plane_cursor_rules
+    patterns:
+      - regex:(^|/)\.cursor/rules(/|$)
+    adjustment: -1
+    reason: "Control-plane protection: Cursor governance rules (.cursor/rules/**)
+      require human approval"
+    target: path
+    surface: control_plane
     enforce: true

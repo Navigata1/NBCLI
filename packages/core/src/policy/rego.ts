@@ -6,12 +6,10 @@ type Kind = 'substring' | 'regex' | 'glob';
 const fieldsFor = (rule: AnchorRule): Field[] =>
   rule.target === 'path' ? ['path'] : rule.target === 'content' ? ['content'] : ['path', 'content'];
 
-// Mirror the matcher's resolveMatchType: explicit `match` wins; else auto-detect.
+// Mirror the matcher's resolveMatchType: explicit `match` wins; `regex:` prefix for regex; else glob/substring.
 const resolveKind = (pattern: string, rule: AnchorRule): Kind => {
   if (rule.match) return rule.match;
-  if (pattern.startsWith('regex:') || (pattern.length > 2 && pattern.startsWith('/') && pattern.endsWith('/'))) {
-    return 'regex';
-  }
+  if (pattern.startsWith('regex:')) return 'regex';
   if (pattern.includes('*') || pattern.includes('?')) return 'glob';
   return 'substring';
 };

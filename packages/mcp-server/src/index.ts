@@ -7,3 +7,6 @@ export * from './mcp';
 export * from './tools/check-confidence';
 export * from './tools/verify-autonomy';
 export * from './tools/log-decision';
+export * from './tools/evaluate-change';
+export * from './tools/list-anchors';
+export * from './tools/audit-query';

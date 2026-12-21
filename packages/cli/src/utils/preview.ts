@@ -52,6 +52,7 @@ function detectMcpWiring(root: string): boolean {
     path.join('.cursor', 'mcp.json'),
     path.join('.claude', 'settings.json'),
     path.join('.vscode', 'mcp.json'),
+    path.join('.mbf', 'integrations', 'mcp.json'),
   ];
   return candidates.some((rel) => {
     const file = path.resolve(root, rel);

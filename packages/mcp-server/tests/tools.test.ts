@@ -33,9 +33,29 @@ describe('governance tool functions', () => {
     expect(['high', 'medium', 'low', 'uncertain']).toContain(result.level);
   });
 
-  it('verify_autonomy gates by threshold', () => {
+  it('verify_autonomy gates by threshold, domain caps (L2-L4), and escalation_paths', () => {
     expect(verifyAutonomy(0.9, config.confidence.thresholds).allow).toBe(true);
     expect(verifyAutonomy(0.1, config.confidence.thresholds).allow).toBe(false);
+
+    // Financial domain cap (L2) blocks requested/default level 3 even at high confidence
+    const financial = verifyAutonomy(0.95, config.confidence.thresholds, {
+      autonomy: { default_level: 3 },
+      domain: 'financial',
+    });
+    expect(financial.allow).toBe(false);
+    expect(financial.autonomy.effectiveLevel).toBe(2);
+
+    // Level 2 satisfies financial cap
+    const financialOk = verifyAutonomy(0.95, config.confidence.thresholds, {
+      autonomy: { default_level: 2 },
+      domain: 'financial',
+    });
+    expect(financialOk.allow).toBe(true);
+
+    // thresholds.uncertain > 0 is respected
+    const uncertain = verifyAutonomy(0.4, { high: 0.8, medium: 0.5, low: 0.3, uncertain: 0.45 });
+    expect(uncertain.level).toBe('uncertain');
+    expect(uncertain.allow).toBe(false);
   });
 });
 
@@ -89,8 +109,11 @@ describe('MCP server wiring', () => {
     expect(createMcpServer()).toBeTruthy();
   });
 
-  it('MCP_SERVER_VERSION matches package.json (no drift)', () => {
+  it('MCP_SERVER_VERSION and server.json match package.json (no drift)', () => {
     const pkg = JSON.parse(readFileSync(path.resolve(__dirname, '../package.json'), 'utf-8'));
+    const srv = JSON.parse(readFileSync(path.resolve(__dirname, '../server.json'), 'utf-8'));
     expect(MCP_SERVER_VERSION).toBe(pkg.version);
+    expect(srv.version).toBe(pkg.version);
+    expect(srv.packages[0].version).toBe(pkg.version);
   });
 });

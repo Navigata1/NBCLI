@@ -5,7 +5,13 @@ const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, v
 
 const normalizeScore = (score: number) => clamp((score - 1) / 4);
 
-const levelFromScore = (score: number, thresholds: ConfidenceConfig['thresholds']): ConfidenceLevel => {
+export const resolveConfidenceLevel = (
+  score: number,
+  thresholds: ConfidenceConfig['thresholds'],
+): ConfidenceLevel => {
+  if (typeof thresholds.uncertain === 'number' && thresholds.uncertain > 0 && score <= thresholds.uncertain) {
+    return 'uncertain';
+  }
   if (score >= thresholds.high) return 'high';
   if (score >= thresholds.medium) return 'medium';
   if (score >= thresholds.low) return 'low';
@@ -54,7 +60,7 @@ export const calculateConfidence = (
   const baseScore = totalWeight > 0 ? clamp(weightedSum / totalWeight) : 0;
   const anchorAdjustment = anchorMatches.reduce((sum, match) => sum + match.adjustment, 0);
   const finalScore = clamp(baseScore + anchorAdjustment);
-  const level = levelFromScore(finalScore, config.thresholds);
+  const level = resolveConfidenceLevel(finalScore, config.thresholds);
 
   return {
     baseScore,

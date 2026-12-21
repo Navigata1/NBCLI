@@ -25,6 +25,13 @@ export interface ConfidenceConfig {
 
 export type AnchorTarget = 'path' | 'content' | 'any';
 export type AnchorMatchType = 'substring' | 'regex' | 'glob';
+/**
+ * Execution surface a rule applies to:
+ * - `bash_or_exec`: live Bash tool calls and executable/script/SQL/IaC/CI/code files (NEVER Markdown docs).
+ * - `any_file`: any file or command target (default when omitted).
+ * - `control_plane`: governance/hook/settings control-plane paths (`.mbf/**`, `.claude/settings*.json`, etc.).
+ */
+export type AnchorSurface = 'bash_or_exec' | 'any_file' | 'control_plane';
 
 export interface AnchorRule {
   id: string;
@@ -33,6 +40,8 @@ export interface AnchorRule {
   reason: string;
   target?: AnchorTarget;
   match?: AnchorMatchType;
+  /** Optional execution surface scoping where this rule applies. */
+  surface?: AnchorSurface;
   /**
    * When true, this anchor is "block-worthy" and drives enforcement
    * (`nsb check` / hooks). When false/absent it is advisory — it still informs

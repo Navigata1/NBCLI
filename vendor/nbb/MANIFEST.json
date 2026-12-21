@@ -1,31 +1,15 @@
 {
   "repo": "https://github.com/Navigata1/NBB",
-  "pinned_sha": "282028336df169d73e49a2d3b6a12acc95896399",
-  "note": "Vendored NBB doctrine subset (CC BY-NC-SA 4.0). Do not edit by hand — run `nsb sync` to refresh from NBB@pinned_sha. Verify with `nsb sync --check`.",
+  "pinned_sha": "f92d61607be030a2084c8d48b1ad0ad073bd9921",
+  "note": "Vendored NBB compiled core subset (MIT under LICENSE-CORE; long-form Blueprint/MBF narrative remains CC BY-NC-SA 4.0 under LICENSE). Do not edit by hand -- run `nsb sync` to refresh from NBB@pinned_sha. Verify with `nsb sync --check`.",
   "files": [
     {
-      "path": "HARD_STOPS.md",
-      "sha256": "0c21327e168f643e8f99d1b115a05ccc626251122a106570492f72184ac67f9b"
-    },
-    {
-      "path": "LICENSE",
-      "sha256": "a8d64630e1d8999c2c4a7336619ecf41d08bf80855962de410bf212564868d79"
-    },
-    {
-      "path": "SKILLS_REGISTRY.md",
-      "sha256": "f2a3983b5563c7c08816a50b1da4ff3c6f448cf678aeac72c6c76d17546c68cb"
+      "path": "bootstrap/context-budget.json",
+      "sha256": "1846b373276e1fca85c3afbdb7e8652812d1756acc50d34dd39e37355a1cc33a"
     },
     {
       "path": "bootstrap/NBB_CORE.md",
-      "sha256": "4b299b1f700c05aaadcdbeac816c67b3fab7a0c76f3fc4f8749f86bacbb5342a"
-    },
-    {
-      "path": "bootstrap/context-budget.json",
-      "sha256": "68299677b3456140d55dfaac701de709d4e9a7e9786aceed9077f0130d74d0e7"
-    },
-    {
-      "path": "docs/TOKENOMICS.md",
-      "sha256": "b9b3baea73c49ef88048c7dcdfa421da606b1122866345682b3f423420a2f70b"
+      "sha256": "a5f2ca84659fa720c18dfaf8a08645d02184cc5b7cb36b766a7ecbd6e5fb43cf"
     },
     {
       "path": "docs/governance/LOCAL_FIRST.md",
@@ -33,7 +17,7 @@
     },
     {
       "path": "docs/governance/PERMISSIONS_AND_SANDBOXING.md",
-      "sha256": "9392473f7c1cbd63699093540e7cc47f24c5a60a26a60eed15c319f778691515"
+      "sha256": "1573998a2a06502903554b5edf3f32531c77d2c1e08b6c5c7896e56b45b52074"
     },
     {
       "path": "docs/governance/README.md",
@@ -52,8 +36,28 @@
       "sha256": "aec5ccee70d754930b7855648b3a574c642a40fa2335b672fe618308e546ca57"
     },
     {
+      "path": "docs/TOKENOMICS.md",
+      "sha256": "b9b3baea73c49ef88048c7dcdfa421da606b1122866345682b3f423420a2f70b"
+    },
+    {
+      "path": "HARD_STOPS.md",
+      "sha256": "0c21327e168f643e8f99d1b115a05ccc626251122a106570492f72184ac67f9b"
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "fa9616e309ca44be082f940e6ff94393a1a2f06e321f7ed0231ae6c7e6405323"
+    },
+    {
+      "path": "LICENSE-CORE",
+      "sha256": "d93164ff076856f73608d2a84bb8d7e24a741a842e944663eb6acb47c87f927a"
+    },
+    {
       "path": "scripts/vet_skill.sh",
-      "sha256": "716d3069e00fc049c5fbd6bf788d4756bafe8271ac0e3b332b1c217c7a1f91f3"
+      "sha256": "a70ce1508c1d79c40695d0228fd5aec7465b73f8b1d42ca664e78d96d2fb57b0"
+    },
+    {
+      "path": "SKILLS_REGISTRY.md",
+      "sha256": "8c1e4fdc9ad8624e619fb8b7e0df6833b8804f292f9a2154f27adf73b2ce43da"
     }
   ]
 }

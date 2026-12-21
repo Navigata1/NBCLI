@@ -101,4 +101,15 @@ describe('calculateConfidence', () => {
     const result = calculateConfidence({ clarity: 3, certainty: 3 }, config, anchors);
     expect(result.finalScore).toBe(1);
   });
+
+  it('honors configured confidence.thresholds.uncertain when > 0', () => {
+    const customConfig: ConfidenceConfig = {
+      factors: config.factors,
+      thresholds: { high: 0.8, medium: 0.5, low: 0.3, uncertain: 0.45 },
+    };
+    // clarity 3 & certainty 2 -> baseScore = (0.5 + 0.25)/2 = 0.375 (>= low 0.3, but <= uncertain 0.45)
+    const result = calculateConfidence({ clarity: 3, certainty: 2 }, customConfig);
+    expect(result.finalScore).toBeCloseTo(0.375);
+    expect(result.level).toBe('uncertain');
+  });
 });

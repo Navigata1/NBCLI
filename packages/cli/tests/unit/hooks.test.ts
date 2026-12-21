@@ -25,8 +25,8 @@ describe('hooks managed-block handling', () => {
     expect(__internals.CLAUDE_HOOK_CMD).toContain('exit 2');
   });
 
-  it('matcher covers every file-mutating Claude tool', () => {
-    for (const tool of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit']) {
+  it('matcher covers every file-mutating Claude tool AND Bash', () => {
+    for (const tool of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash']) {
       expect(__internals.HOOK_MATCHER).toContain(tool);
     }
   });

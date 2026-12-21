@@ -1,28 +1,10 @@
 import { Command } from 'commander';
 import path from 'path';
-import { existsSync, readFileSync, writeFileSync } from 'fs';
-import { parse } from 'yaml';
-import type { AnchorCollection } from '@nsb/core';
-import { toCedar, toRego } from '@nsb/core';
+import { writeFileSync } from 'fs';
+import { loadEffectivePolicy, toCedar, toRego } from '@nsb/core';
 import { getBuiltInAnchors } from '@nsb/anchors';
-import { mergeAnchors } from '../utils/anchors';
 import { log } from '../utils/logger';
 import { printMini } from '../utils/banner';
-
-function loadAnchors(root: string): AnchorCollection {
-  const builtIn = getBuiltInAnchors();
-  const customPath = path.resolve(root, '.mbf', 'custom-anchors.yaml');
-  let custom: AnchorCollection = {};
-  if (existsSync(customPath)) {
-    try {
-      const parsed = parse(readFileSync(customPath, 'utf-8'));
-      if (parsed && typeof parsed === 'object') custom = parsed as AnchorCollection;
-    } catch {
-      /* ignore */
-    }
-  }
-  return mergeAnchors(builtIn, custom).merged;
-}
 
 /**
  * `nsb policy export` — compile the governance anchors into policy-as-code so the
@@ -40,7 +22,7 @@ policyCommand
   .option('--out <file>', 'write to a file (default stdout)')
   .action((options) => {
     const root = process.cwd();
-    const anchors = loadAnchors(root);
+    const { anchors } = loadEffectivePolicy(root, { builtInAnchors: getBuiltInAnchors() });
     const format = options.format === 'cedar' ? 'cedar' : 'rego';
     const policy = format === 'cedar' ? toCedar(anchors) : toRego(anchors);
 

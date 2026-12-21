@@ -8,9 +8,12 @@ import { printHome, type HomeStatus } from '../utils/banner';
 import { NBCLI_VERSION } from '../version';
 
 const mcpWired = (root: string): boolean =>
-  ['.mcp.json', path.join('.cursor', 'mcp.json'), path.join('.vscode', 'mcp.json')].some((rel) =>
-    existsSync(path.resolve(root, rel)),
-  );
+  [
+    '.mcp.json',
+    path.join('.cursor', 'mcp.json'),
+    path.join('.vscode', 'mcp.json'),
+    path.join('.mbf', 'integrations', 'mcp.json'),
+  ].some((rel) => existsSync(path.resolve(root, rel)));
 
 export function readHomeStatus(root: string): HomeStatus {
   const configPath = path.resolve(root, '.mbf', 'mbf-governance.yaml');

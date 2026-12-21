@@ -1,44 +1,120 @@
-import { describe, expect, it, afterEach } from 'vitest';
-import { mkdtempSync, rmSync } from 'fs';
+import { describe, expect, it, beforeEach, afterEach } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
-import { appendEntry } from '@nsb/core';
+import { appendEntry, readLedger, verifyLedger } from '@nsb/core';
 import { callTool } from '../src/mcp';
 
-describe('mcp tools v2.14', () => {
-  afterEach(() => {
-    delete process.env.NSB_LEDGER;
+describe('mcp tools v2.14+ (workspace-aware, fail-closed, auto-logging)', () => {
+  let dir: string;
+  let ledgerFile: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), 'nbcli-mcpaudit-'));
+    ledgerFile = path.join(dir, '.mbf', 'ledger', 'runs.jsonl');
+    process.env.NSB_LEDGER = ledgerFile;
   });
 
-  it('evaluate_change blocks an auth path under strict', () => {
+  afterEach(() => {
+    delete process.env.NSB_LEDGER;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('evaluate_change blocks an auth path under strict and auto-logs to ledger', () => {
     const r = callTool('evaluate_change', {
       targets: [{ path: 'src/auth/login.ts' }],
       profile: 'strict',
-    }) as { verdict: string };
+      root: dir,
+    }) as { verdict: string; ledgerLogged: boolean };
     expect(r.verdict).toBe('block');
+    expect(r.ledgerLogged).toBe(true);
+    const entries = readLedger(ledgerFile);
+    expect(entries).toHaveLength(1);
+    expect(entries[0].summary).toContain('evaluate_change: block');
+    expect(verifyLedger(ledgerFile).valid).toBe(true);
   });
 
-  it('evaluate_change allows ordinary code under strict', () => {
+  it('evaluate_change allows ordinary code under strict and auto-logs to ledger', () => {
     const r = callTool('evaluate_change', {
       targets: [{ path: 'src/util.ts', content: 'export const x = 1;' }],
       profile: 'strict',
-    }) as { verdict: string };
+      root: dir,
+    }) as { verdict: string; ledgerLogged: boolean };
     expect(r.verdict).toBe('allow');
+    expect(r.ledgerLogged).toBe(true);
+    expect(readLedger(ledgerFile)).toHaveLength(1);
   });
 
-  it('list_anchors returns the built-in library', () => {
-    const a = callTool('list_anchors', {}) as Record<string, unknown>;
+  it('evaluate_change fails CLOSED on missing or non-array targets and logs the block', () => {
+    for (const badArgs of [{}, { targets: 'src/app.ts' }, { targets: null }, { targets: [null] }]) {
+      const r = callTool('evaluate_change', { ...badArgs, root: dir }) as { verdict: string; error?: string };
+      expect(r.verdict).toBe('block');
+      expect(r.error).toBe('invalid_targets');
+    }
+    expect(readLedger(ledgerFile)).toHaveLength(4);
+    expect(verifyLedger(ledgerFile).valid).toBe(true);
+  });
+
+  it('evaluate_change loads workspace .mbf/mbf-governance.yaml permissions.deny and custom-anchors.yaml', () => {
+    mkdirSync(path.join(dir, '.mbf'), { recursive: true });
+    writeFileSync(
+      path.join(dir, '.mbf', 'mbf-governance.yaml'),
+      [
+        'version: "1.0"',
+        'governance:',
+        '  profile: professional',
+        'hooks:',
+        '  profile: standard',
+        'permissions:',
+        '  deny:',
+        '    - "Write(notes.txt)"',
+      ].join('\n'),
+      'utf-8',
+    );
+    writeFileSync(
+      path.join(dir, '.mbf', 'custom-anchors.yaml'),
+      [
+        'custom:',
+        '  - id: custom_block',
+        '    patterns: ["DANGER_MARKER"]',
+        '    adjustment: -0.9',
+        '    reason: "Custom danger marker"',
+        '    target: content',
+        '    enforce: true',
+      ].join('\n'),
+      'utf-8',
+    );
+
+    const denyRes = callTool('evaluate_change', {
+      targets: [{ path: 'notes.txt', content: 'hello' }],
+      root: dir,
+    }) as { verdict: string };
+    expect(denyRes.verdict).toBe('block');
+
+    const customRes = callTool('evaluate_change', {
+      targets: [{ path: 'src/app.ts', content: 'DANGER_MARKER' }],
+      root: dir,
+    }) as { verdict: string };
+    expect(customRes.verdict).toBe('block');
+
+    const safeRes = callTool('evaluate_change', {
+      targets: [{ path: 'src/safe.ts', content: 'export const ok = true;' }],
+      root: dir,
+    }) as { verdict: string };
+    expect(safeRes.verdict).toBe('allow');
+  });
+
+  it('list_anchors returns the active anchor library including control_plane and hard_stops', () => {
+    const a = callTool('list_anchors', { root: dir }) as Record<string, unknown>;
     expect(Object.keys(a)).toContain('security');
+    expect(Object.keys(a)).toContain('control_plane');
+    expect(Object.keys(a)).toContain('hard_stops');
   });
 
   it('audit_query summarizes the ledger', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'nbcli-mcpaudit-'));
-    const file = path.join(dir, 'runs.jsonl');
-    process.env.NSB_LEDGER = file;
-    appendEntry(file, { kind: 'spend', costUsd: 2, tokens: 100 });
+    appendEntry(ledgerFile, { kind: 'spend', costUsd: 2, tokens: 100 });
     const q = callTool('audit_query', {}) as { count: number; spend: { totalUsd: number } };
     expect(q.count).toBeGreaterThanOrEqual(1);
     expect(q.spend.totalUsd).toBeGreaterThanOrEqual(2);
-    rmSync(dir, { recursive: true, force: true });
   });
 });
