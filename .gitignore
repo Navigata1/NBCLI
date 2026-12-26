@@ -11,3 +11,5 @@ apps/docs/dist/
 apps/web/.next/
 pnpm-debug.log
 sbom.json
+playwright-report/
+test-results/

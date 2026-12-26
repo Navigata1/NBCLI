@@ -27,17 +27,37 @@ NBCLI/
 pnpm install
 pnpm build          # turbo build all packages
 pnpm typecheck
-pnpm test           # vitest across packages (265 tests)
+pnpm test           # vitest across packages
 pnpm lint
 pnpm scan           # encoding (mojibake/U+FFFD) + secret scan
 ```
 
+## Documentation
+
+Run `pnpm --filter @nsb/docs build` from the repository root to render and
+verify the five Starlight routes. The build
+[refreshes the Astro content cache](https://docs.astro.build/en/reference/cli-reference/#--force)
+so existing checkouts include previously unchanged pages. The
+[Starlight collection](https://starlight.astro.build/manual-setup/)
+lives in `apps/docs/src/content.config.ts`. A missing route, a wrong heading or
+a page without a searchable body fails the build. The route check also verifies the English search index. Run `pnpm --filter @nsb/docs preview` to inspect the result.
+To add a page, update the sidebar, [route check](apps/docs/scripts/verify-routes.mjs)
+and [navigation test](tests/documentation.spec.ts). The browser workflow
+runs on pull requests targeting main or master and on pushes to those branches.
+
+With the Playwright browsers installed, `pnpm exec playwright test` builds
+the guides and serves them on `127.0.0.1:4391`. Keep this port free. The tests
+follow all four guide links, open the CLI through the narrow menu and find
+the handoff topic through the local search index.
+
 ## Quick start
 
 ```bash
-npm i -g @nsb/cli
-nsb init --profile professional --tools claude,cursor,codex,skill
+# Inspect the built CLI from the repository root.
+node packages/cli/dist/cli.js --help
 ```
+
+See the [quick start](QUICK_START.md) to preview a project without a global installation.
 
 ## License
 

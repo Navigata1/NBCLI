@@ -2,15 +2,65 @@
 title: CLI
 ---
 
-## Commands
+## Start without changing files
 
-- `nsb init` — initialize governance in a repo
-- `nsb validate` — validate config + anchors
-- `nsb update` — regenerate tool instructions
-- `nsb doctor` — environment and config diagnostics
+From the target project root, inspect the CLI you intend to run. These
+examples use an installed `nsb`. For a local build, substitute `node` and
+the absolute path to the built `packages/cli/dist/cli.js` for `nsb`.
 
-## Example
-
-```bash
-nsb init --profile professional --tools claude,cursor,codex
+```sh
+nsb --help
+nsb init --help
+nsb init --dry-run --yes --profile professional --tools claude,cursor,codex
 ```
+
+Review the proposed paths before writing. Keep instructions you maintain by
+hand out of the generated set. In a new checkout, after reviewing the plan,
+this example selects three tools.
+
+```sh
+nsb init --yes --profile professional --tools claude,cursor,codex
+nsb validate
+nsb doctor
+```
+
+Use [Configuration](/configuration/) to choose the outputs. Inspect the plan
+with `nsb update --dry-run` before running `nsb update` on existing files.
+An update can replace generated instructions.
+
+## Hand a decision to another reader
+
+TruthStar is a short Markdown guide for choosing a source and handing a
+decision to another person or model. Try this manual TruthStar exercise in
+two fresh conversations. If your project has its own reviewed `TRUTHSTAR.md`,
+supply that page directly with the brief. No generator or configuration
+change is needed for this exercise.
+
+1. Give the first reader one claim and the source that can establish it.
+   Ask for four lines covering scope and revision, evidence, decision or
+   hold, and who checks what next.
+2. Check the reply for private information. Give a second reader the note,
+   original test and current source. Ask which findings have changed.
+3. Keep publishing and editing permissions with their owner. A handoff
+   cannot authorize either action.
+
+If a project entry file already links to the page, ask the reader to open
+that file and follow the reference. A link alone cannot confirm a read.
+For optional CLI integrations, consult the README shipped with your build
+and the help for that specific command.
+
+## Check an action
+
+```sh
+nsb check README.md --json
+nsb hooks status
+```
+
+Read the verdict and reasons. A zero exit can include a warning.
+Configuration on disk cannot prove that a host ran a check.
+
+Run `nsb preview` on an initialized project to review the proposed writes.
+Stop on a blocked verdict. Check `nsb preview --help` before assuming a
+machine-readable format. An option listed by `nsb check --help` may be
+unavailable on another command. Hook installation is a separate change.
+Check `nsb hooks --help` and test an installed command in its host.

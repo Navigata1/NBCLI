@@ -2,12 +2,21 @@
 title: Configuration
 ---
 
-`mbf-governance.yaml` is the canonical configuration file.
+Read the project settings in `.mbf/mbf-governance.yaml`.
 
-Key sections:
+Look for these sections.
+
 - `governance.profile`
 - `confidence.factors`
 - `confidence.thresholds`
 - `anchors` (optional override)
 - `autonomy`
 - `tools.enabled`
+
+The tools list determines which entry files NBCLI manages. Keep a file
+you maintain by hand out of the generated set. Review the proposed writes
+with `nsb update --dry-run` and validate settings with `nsb validate`.
+Only use keys supported by the schema that comes with your CLI.
+
+The [manual handoff](/cli/#hand-a-decision-to-another-reader) works
+without changing these settings.

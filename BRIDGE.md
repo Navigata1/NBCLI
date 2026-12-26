@@ -1,6 +1,11 @@
 # BRIDGE.md — Navigation Layer
 ## Connecting North Star Blueprint + Master Build Framework
 
+> **Check the edition before following a route.** This local guide describes
+> Blueprint v6.0 and MBF v2.0. For the v6.5 and v2.5 books used by NBCLI,
+> consult the [current NBB routing table](https://github.com/Navigata1/NBB/blob/main/BRIDGE.md).
+> Confirm the destination heading in the matching catalog before acting.
+
 ---
 
 ```
@@ -97,7 +102,7 @@ BUILD FEATURES
 ├─ "How do I design the UI?"            → NS Part VII (Design System)
 ├─ "How do I add authentication?"       → NS Part X + MBF Category 50
 ├─ "How do I build an API?"             → NS Section 41 + MBF Category 8
-└─ "How do I add payments?"             → MBF Category 49
+└─ "How do I add payments?"             → MBF Category 51
 
 WORK WITH AI/AGENTS
 ├─ "How do I build RAG?"                → MBF Category 29 + NS Part IV

@@ -17,6 +17,9 @@ source of truth, and ships a **real MCP server** so the same governance is calla
 
 ## Install
 
+For a source build, follow the [local quick start](QUICK_START.md). Use
+the following global install only if you have verified a published release.
+
 ```bash
 npm i -g @nsb/cli      # bins: northstarbuild, nsb
 ```
@@ -214,8 +217,11 @@ Example MCP client config:
 
 ## Methodology documents
 
-The full methodology lives alongside the CLI: `NORTH_STAR_BOOTSTRAP.md` (ignition key),
-`BRIDGE.md` (routing), the NBB Blueprint v6.5 (HOW) + MBF v2.5 (WHAT), canonical in `Navigata1/NBB` (doctrine vendored in `vendor/nbb/`).
+For the current Blueprint v6.5 and MBF v2.5, start with the
+[NBB routing table](https://github.com/Navigata1/NBB/blob/main/BRIDGE.md).
+This checkout carries a pinned subset in [vendor/nbb](vendor/nbb/README.md).
+Its root [BRIDGE.md](BRIDGE.md) describes the older v6.0 and v2.0 books.
+`NORTH_STAR_BOOTSTRAP.md` is retained for historical reference.
 
 ---
 

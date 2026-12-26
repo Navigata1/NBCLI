@@ -1,22 +1,36 @@
 # Quick Start — NBCLI (NorthStar Bootstrap CLI)
 
-> Governed autonomy in 5 minutes.
+## 1) Choose the CLI
 
-## 1) Install
+For a source checkout, use Node 22 or newer and the pnpm version pinned in
+`package.json`. Start at the repository root.
 
-```bash
-npm i -g @nsb/cli          # bins: northstarbuild, nsb
+```sh
+pnpm install --frozen-lockfile
+pnpm exec turbo run build --filter=@nsb/cli...
+NSB_CLI="$PWD/packages/cli/dist/cli.js"
+node "$NSB_CLI" --help
 ```
+
+In the same shell, change to your target project. In the examples below,
+replace `nsb` with `node "$NSB_CLI"` for a local build. If you already have a
+reviewed CLI installed, use `nsb` directly. Check [release status](CAPABILITY_ASSESSMENT.md)
+before relying on an npm package. The MCP server is a separate executable.
 
 ## 2) Preview, then initialize
 
 ```bash
-nsb init --dry-run --yes   # see the resolved plan + verdict (writes nothing)
-nsb init --profile professional --tools claude,cursor,codex,skill
+nsb init --dry-run --yes --profile professional --tools claude,cursor,codex,skill
+# Review the proposed files first. On a new project, initialize with the same selection.
+nsb init --yes --profile professional --tools claude,cursor,codex,skill
 ```
 
 Creates `.mbf/{mbf-governance,anchors,custom-anchors}.yaml`, plus `CLAUDE.md`, `AGENTS.md`,
-`.cursor/rules/mbf.mdc`, and `.claude/skills/north-star/SKILL.md`.
+`.cursor/rules/mbf.mdc`, and `.claude/skills/north-star-build/SKILL.md`.
+
+To pass a review to another person or model, try the optional
+[manual TruthStar exercise](apps/docs/src/content/docs/cli.mdx#hand-a-decision-to-another-reader).
+It requires no extra CLI flags. Keep the decision to act with the project owner.
 
 ## 3) Validate & diagnose
 
@@ -45,6 +59,10 @@ nsb update                 # --dry-run to preview the diff
 
 ## Optional: the methodology documents
 
-`NORTH_STAR_BOOTSTRAP.md` (ignition key) · `BRIDGE.md` (routing) · the NBB Blueprint v6.5 (HOW) + MBF v2.5 (WHAT), canonical in `Navigata1/NBB` (doctrine in `vendor/nbb/`).
+For the current Blueprint v6.5 and MBF v2.5, start with the
+[NBB routing table](https://github.com/Navigata1/NBB/blob/main/BRIDGE.md).
+This checkout carries a pinned subset in [vendor/nbb](vendor/nbb/README.md).
+Its root [BRIDGE.md](BRIDGE.md) describes the older v6.0 and v2.0 books.
+`NORTH_STAR_BOOTSTRAP.md` is retained for historical reference.
 
 Build with intention. Ship with confidence.
