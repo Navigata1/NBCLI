@@ -3,9 +3,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "pnpm run lint && next build --no-lint",
     "start": "next start",
-    "lint": "echo 'Skipping lint for Next.js app (ESLint 9 incompatible with next lint)'"
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit --incremental false"
   },
   "dependencies": {
     "next": "^14.2.0",

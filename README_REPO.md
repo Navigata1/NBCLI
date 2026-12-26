@@ -45,10 +45,21 @@ To add a page, update the sidebar, [route check](apps/docs/scripts/verify-routes
 and [navigation test](tests/documentation.spec.ts). The browser workflow
 runs on pull requests targeting main or master and on pushes to those branches.
 
-With the Playwright browsers installed, `pnpm exec playwright test` builds
-the guides and serves them on `127.0.0.1:4391`. Keep this port free. The tests
-follow all four guide links, open the CLI through the narrow menu and find
-the handoff topic through the local search index.
+With the Playwright browsers installed, `pnpm exec playwright test` builds and serves
+the guides on `127.0.0.1:4391` and the landing page on `127.0.0.1:4392`.
+Keep both ports free. The tests follow all four guide links, open the CLI through the narrow menu and find
+the handoff topic through the local search index. On the landing page they
+exercise the dry-run link and the payment example at phone and desktop
+widths, then check the two repository links without loading GitHub.
+
+Use `pnpm --filter @nsb/web start` after the workspace build to serve the page.
+The web [package configuration](https://turborepo.dev/docs/reference/package-configurations)
+keeps Next.js outputs for a cache hit. The site uses local fonts and system fallbacks.
+
+The web build runs `pnpm run lint` first and stops on errors. This uses the
+workspace ESLint 9 configuration. `next build --no-lint` avoids a second pass
+through the Next.js 14 lint adapter, which sends obsolete options to ESLint.
+Run `pnpm --filter @nsb/web typecheck` for a separate TypeScript check.
 
 ## Quick start
 

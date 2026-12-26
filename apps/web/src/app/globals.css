@@ -4,7 +4,9 @@
   --accent: #f4a261;
   --accent-strong: #ffb36b;
   --ink: #e7edf3;
-  --muted: #9aa7b2;
+  --muted: #b2bfca;
+  --font-body: 'IBM Plex Sans', system-ui;
+  --font-display: 'Space Grotesk', 'Avenir Next', system-ui;
   --card: rgba(255, 255, 255, 0.06);
   --border: rgba(255, 255, 255, 0.12);
   --shadow: rgba(0, 0, 0, 0.35);
@@ -19,10 +21,13 @@
 body {
   font-family: var(--font-body), sans-serif;
   color: var(--ink);
-  background: radial-gradient(circle at 20% 20%, #1b2736 0%, transparent 40%),
+  background:
+    radial-gradient(circle at 20% 20%, #1b2736 0%, transparent 40%),
     radial-gradient(circle at 80% 10%, #23303f 0%, transparent 45%),
     linear-gradient(160deg, var(--bg-0), var(--bg-1));
   min-height: 100vh;
+  min-height: 100dvh;
+  line-height: 1.55;
 }
 
 .page {
@@ -31,7 +36,8 @@ body {
   padding: 5rem 1.5rem 6rem;
   display: flex;
   flex-direction: column;
-  gap: 4.5rem;
+  gap: clamp(3rem, 6vw, 4.5rem);
+  overflow-wrap: anywhere;
 }
 
 .hero {
@@ -40,7 +46,7 @@ body {
 }
 
 .badge {
-  align-self: flex-start;
+  justify-self: start;
   padding: 0.4rem 0.9rem;
   border-radius: 999px;
   background: rgba(244, 162, 97, 0.18);
@@ -50,7 +56,11 @@ body {
   text-transform: uppercase;
 }
 
-h1, h2, h3 {
+h1,
+h2 {
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
   font-family: var(--font-display), sans-serif;
   font-weight: 600;
 }
@@ -63,7 +73,8 @@ h1 {
 p {
   color: var(--muted);
   font-size: 1.05rem;
-  max-width: 650px;
+  max-width: 65ch;
+  text-wrap: pretty;
 }
 
 .cta {
@@ -72,7 +83,9 @@ p {
   flex-wrap: wrap;
 }
 
-button {
+.cta a {
+  text-decoration: none;
+  text-align: center;
   border: none;
   padding: 0.85rem 1.6rem;
   border-radius: 999px;
@@ -81,58 +94,80 @@ button {
   cursor: pointer;
 }
 
-button.primary {
+.cta .primary {
   background: var(--accent-strong);
   color: #1b130c;
   box-shadow: 0 12px 30px -18px var(--shadow);
 }
 
-button.ghost {
+.cta .ghost {
   background: transparent;
   border: 1px solid var(--border);
   color: var(--ink);
 }
 
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 1.2rem;
-  margin-top: 1rem;
+.cta a:hover,
+summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
 }
 
-.metrics div {
-  padding: 1rem 1.2rem;
+.cta a:active,
+summary:active {
+  transform: scale(0.98);
+}
+
+a:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 5px;
+}
+
+.preview,
+.workflow {
+  scroll-margin-block-start: 2rem;
+}
+
+.preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 1rem;
-  display: grid;
-  gap: 0.4rem;
-}
-
-.metrics span {
-  color: var(--muted);
-  font-size: 0.85rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 1.5rem;
-}
-
-.grid article {
-  padding: 1.6rem;
-  background: var(--card);
   border-radius: 1.2rem;
-  border: 1px solid var(--border);
-  box-shadow: 0 20px 50px -40px var(--shadow);
+  padding: clamp(1.2rem, 3vw, 2.5rem);
 }
 
-.grid h3 {
+p code {
+  color: var(--ink);
+  font-size: 0.94em;
+}
+
+pre code span {
+  white-space: nowrap;
+}
+
+pre {
+  background: var(--bg-0);
+  border-inline-start: 3px solid var(--accent);
+  padding: 1rem;
+  color: var(--accent-strong);
+  font-size: 1rem;
+  white-space: pre-wrap;
+}
+
+.workflow h2,
+details[open] summary {
   margin-bottom: 0.75rem;
-  font-size: 1.3rem;
+}
+
+summary {
+  width: fit-content;
+  max-width: 100%;
+  padding-block: 0.7rem;
+  color: var(--accent-strong);
+  cursor: pointer;
+  font-weight: 600;
 }
 
 .workflow {
@@ -143,7 +178,7 @@ button.ghost {
 .workflow ol {
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1.4rem;
 }
 
@@ -154,6 +189,7 @@ button.ghost {
   border: 1px dashed rgba(244, 162, 97, 0.4);
   display: grid;
   gap: 0.6rem;
+  align-content: start;
 }
 
 .workflow li span {
@@ -162,7 +198,7 @@ button.ghost {
 }
 
 .cta-final {
-  padding: 2.5rem;
+  padding: clamp(1.2rem, 3vw, 2.5rem);
   border-radius: 1.5rem;
   background: linear-gradient(135deg, rgba(244, 162, 97, 0.2), rgba(15, 23, 32, 0.8));
   border: 1px solid rgba(244, 162, 97, 0.4);
@@ -170,7 +206,17 @@ button.ghost {
   gap: 1.2rem;
 }
 
-@media (max-width: 700px) {
+@media (max-width: 1024px) {
+  .workflow ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .workflow ol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .page {
     padding: 3.5rem 1.2rem 5rem;
   }

@@ -1,20 +1,16 @@
+import type { Metadata } from 'next';
+import type { ReactNode } from 'react';
 import './globals.css';
-import { IBM_Plex_Sans, Space_Grotesk } from 'next/font/google';
 
-const displayFont = Space_Grotesk({
-  subsets: ['latin'],
-  variable: '--font-display',
-});
+export const metadata: Metadata = {
+  title: 'North Star Build · NBCLI',
+  description:
+    'Preview project instructions and practice a TruthStar handoff before acting on a review.',
+};
 
-const bodyFont = IBM_Plex_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-body',
-});
-
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${displayFont.variable} ${bodyFont.variable}`}>
+    <html lang="en">
       <body>{children}</body>
     </html>
   );

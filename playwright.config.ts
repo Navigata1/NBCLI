@@ -42,11 +42,20 @@ export default defineConfig({
       use: { ...devices['Desktop Safari'] },
     },
   ],
-  webServer: {
-    command:
-      'pnpm --filter @nsb/docs build && pnpm --filter @nsb/docs preview --host 127.0.0.1 --port 4391',
-    url: docsURL + '/cli/',
-    reuseExistingServer: false,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command:
+        'pnpm --filter @nsb/docs build && pnpm --filter @nsb/docs preview --host 127.0.0.1 --port 4391',
+      url: docsURL + '/cli/',
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+    {
+      command:
+        'pnpm --filter @nsb/web build && pnpm --filter @nsb/web start --hostname 127.0.0.1 --port 4392',
+      url: 'http://127.0.0.1:4392/',
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+  ],
 });
