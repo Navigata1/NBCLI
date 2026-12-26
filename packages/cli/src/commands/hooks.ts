@@ -26,6 +26,12 @@ const CLAUDE_HOOK_CMD =
 // Inspect these tool events. Shell parsing can only check the patterns recognized by check.
 const HOOK_MATCHER = 'Write|Edit|MultiEdit|NotebookEdit|Bash';
 
+// Only messages from our own validation may be shown verbatim. Never echo a
+// parser excerpt, filesystem path or failed command from an unexpected error.
+class HookSetupError extends Error {}
+
+const PIN_REQUIRED = 'Existing policy pin. Supply a reviewed revision or uninstall first.';
+
 function nsbResolvable(): boolean {
   try {
     execSync(process.platform === 'win32' ? 'where nsb' : 'command -v nsb', { stdio: 'ignore' });
@@ -55,8 +61,33 @@ function gitTopLevel(root: string): string | undefined {
   }
 }
 
-const stripBlock = (content: string): string =>
-  content.replace(new RegExp(`\\n*${BEGIN}[\\s\\S]*?${END}\\n*`, 'g'), '\n');
+function managedBlock(pin?: string): string {
+  return pin
+    ? PRECOMMIT_BLOCK.replace('--staged', '--staged --policy-revision ' + pin)
+    : PRECOMMIT_BLOCK;
+}
+
+// A delimiter alone is not proof of ownership. Refuse edited or ambiguous
+// sections and preserve surrounding lines, including user whitespace.
+function stripBlock(content: string): string {
+  const lines = content.split('\n');
+  const first = lines.indexOf(BEGIN);
+  const last = lines.indexOf(END);
+  if (first < 0 && last < 0) return content;
+  const block = lines.slice(first, last + 1).join('\n');
+  const pin = block.match(/--policy-revision ([a-f0-9]{64}) /)?.[1];
+  if (
+    first < 0 ||
+    last < first ||
+    first !== lines.lastIndexOf(BEGIN) ||
+    last !== lines.lastIndexOf(END) ||
+    block !== managedBlock(pin)
+  ) {
+    throw new HookSetupError('Review the changed or incomplete NBCLI pre-commit block manually.');
+  }
+  lines.splice(first, last - first + 1);
+  return lines.join('\n');
+}
 
 // Check both destinations before changing either one. Refuse linked hook files and parents.
 function checkDestination(root: string, file: string, writing = true) {
@@ -65,67 +96,69 @@ function checkDestination(root: string, file: string, writing = true) {
     const st = lstatSync(part, { throwIfNoEntry: false });
     if (!st) continue;
     const local = part === file ? st.isFile() && st.nlink === 1 : st.isDirectory();
-    if (!local) throw new Error('Use local hook files and ordinary directories.');
+    if (!local) throw new HookSetupError('Use local hook files and ordinary directories.');
     if (!checkedWritable) {
       accessSync(part, constants.W_OK);
       checkedWritable = true;
     }
   }
+  if (!checkedWritable) accessSync(root, constants.W_OK);
 }
 
-function precommitPath(gitRoot: string): string {
+function precommitPath(gitRoot: string, writing = true): string {
   const file = path.join(gitRoot, '.git', 'hooks', 'pre-commit');
   const active = execFileSync('git', ['rev-parse', '--git-path', 'hooks/pre-commit'], {
     cwd: gitRoot,
     encoding: 'utf8',
   }).trim();
   if (path.resolve(gitRoot, active) !== file) {
-    throw new Error('Custom hook directories and shared worktree hooks require manual setup.');
+    throw new HookSetupError(
+      'Custom hook directories and shared worktree hooks require manual setup.',
+    );
   }
-  checkDestination(gitRoot, file);
+  checkDestination(gitRoot, file, writing);
   return file;
 }
 
 function installPrecommit(hookPath: string, pin?: string) {
   const prior = existsSync(hookPath) ? readFileSync(hookPath, 'utf-8') : '#!/bin/sh\n';
   if (!pin && prior.includes(BEGIN) && prior.includes('nsb check --staged --policy-revision ')) {
-    throw new Error('Existing policy pin. Supply a reviewed revision or uninstall first.');
+    throw new HookSetupError(PIN_REQUIRED);
   }
   let content = stripBlock(prior);
   if (!content.startsWith('#!')) content = `#!/bin/sh\n${content}`;
+  // Do not inject a shell command into a script written in a different language.
+  if (!/^#!\s*(?:\/bin\/(?:ba)?sh|\/usr\/bin\/env (?:ba)?sh)\s*$/.test(content.split('\n')[0])) {
+    throw new HookSetupError('Automatic pre-commit setup requires a sh or bash script.');
+  }
   if (pin) {
-    // Run before any early success exit in a user hook. Never inject shell into another language.
-    if (!/^#!\s*(?:\/bin\/(?:ba)?sh|\/usr\/bin\/env (?:ba)?sh)\s*$/.test(content.split('\n')[0])) {
-      throw new Error('A pinned pre-commit hook requires a sh or bash script.');
-    }
-    const block = PRECOMMIT_BLOCK.replace('--staged', `--staged --policy-revision ${pin}`);
-    content = content.replace(/^[^\n]*/, (line) => line + '\n' + block);
+    // Ensure a user hook with an early successful exit cannot skip the pin.
+    content = content.replace(/^[^\n]*/, (line) => line + '\n' + managedBlock(pin));
   } else {
-    content = `${content.replace(/\n*$/, '\n')}${PRECOMMIT_BLOCK}\n`;
+    const separator = content.endsWith('\n') ? '' : '\n';
+    content += separator + PRECOMMIT_BLOCK + '\n';
   }
   mkdirSync(path.dirname(hookPath), { recursive: true });
   writeFileSync(hookPath, content, 'utf-8');
-  chmodSync(hookPath, 0o755);
+  // Keep private hooks private. Only the owner needs execute permission.
+  const permissions = lstatSync(hookPath).mode & 0o777;
+  chmodSync(hookPath, permissions | 0o100);
 }
 
-function removePrecommit(gitRoot: string): boolean {
-  const hookPath = path.join(gitRoot, '.git', 'hooks', 'pre-commit');
+function removePrecommit(hookPath: string): boolean {
   if (!existsSync(hookPath)) return false;
   const content = readFileSync(hookPath, 'utf-8');
-  if (!content.includes(BEGIN)) return false;
-  const stripped = stripBlock(content).trim();
-  writeFileSync(
-    hookPath,
-    stripped === '#!/bin/sh' || stripped === '' ? '#!/bin/sh\n' : `${stripped}\n`,
-    'utf-8',
-  );
+  const stripped = stripBlock(content);
+  if (stripped === content) return false;
+  writeFileSync(hookPath, stripped || '#!/bin/sh\n', 'utf-8');
   return true;
 }
 
 function precommitInstalled(gitRoot: string): boolean {
-  const hookPath = path.join(gitRoot, '.git', 'hooks', 'pre-commit');
-  checkDestination(gitRoot, hookPath, false);
-  return existsSync(hookPath) && readFileSync(hookPath, 'utf-8').includes(BEGIN);
+  const hookPath = precommitPath(gitRoot, false);
+  if (!existsSync(hookPath)) return false;
+  const content = readFileSync(hookPath, 'utf-8');
+  return stripBlock(content) !== content;
 }
 
 // ---- Claude Code PreToolUse hook ----
@@ -147,7 +180,7 @@ function readSettings(file: string): ClaudeSettings {
           (e) => !record(e) || !Array.isArray(e.hooks) || e.hooks.some((h) => !record(h)),
         )))
   ) {
-    throw new Error('Invalid .claude/settings.json');
+    throw new HookSetupError('Invalid .claude/settings.json');
   }
   return settings;
 }
@@ -182,14 +215,13 @@ function saveSettings(file: string, settings: ClaudeSettings) {
 
 function install(root: string, gitRoot: string | undefined, pin?: string) {
   if (pin !== undefined) {
-    if (!/^[0-9a-f]{64}$/.test(pin)) throw new Error('Expected a lowercase SHA-256 revision.');
-    if (gitRoot && gitRoot !== root) throw new Error('Install pinned hooks at the project root.');
+    if (gitRoot && gitRoot !== root)
+      throw new HookSetupError('Install pinned hooks at the project root.');
     // The only interpolated value must match a freshly computed, lowercase hex digest.
-    const policy = loadEffectivePolicy(root, {
+    loadEffectivePolicy(root, {
       builtInAnchors: getBuiltInAnchors(),
       expectedPolicyRevision: pin,
     });
-    if (policy.policyRevision !== pin) throw new Error('Policy revision mismatch.');
   }
   const file = claudeSettingsPath(root);
   checkDestination(root, file);
@@ -199,7 +231,7 @@ function install(root: string, gitRoot: string | undefined, pin?: string) {
     !pin &&
     entries.some((e) => e.hooks?.some((h) => isManaged(h.command) && h.command !== CLAUDE_HOOK_CMD))
   ) {
-    throw new Error('Existing policy pin. Supply a reviewed revision or uninstall first.');
+    throw new HookSetupError(PIN_REQUIRED);
   }
   removeManaged(settings);
   settings.hooks ??= {};
@@ -218,16 +250,18 @@ function install(root: string, gitRoot: string | undefined, pin?: string) {
 }
 
 function manage(action: string, pin?: string) {
+  if (!['install', 'uninstall', 'status'].includes(action))
+    throw new HookSetupError('Expected install, uninstall or status.');
   const root = process.cwd();
   const gitRoot = gitTopLevel(root);
   if (action === 'install') return install(root, gitRoot, pin);
-  if (pin !== undefined) throw new Error('--policy-revision applies only to hooks install.');
+  if (pin !== undefined)
+    throw new HookSetupError('--policy-revision applies only to hooks install.');
   const file = claudeSettingsPath(root);
   checkDestination(root, file, action === 'uninstall');
   const settings = readSettings(file);
   if (action === 'uninstall') {
-    if (gitRoot) precommitPath(gitRoot);
-    const a = gitRoot ? removePrecommit(gitRoot) : false;
+    const a = gitRoot ? removePrecommit(precommitPath(gitRoot)) : false;
     const b = removeManaged(settings);
     if (b) saveSettings(file, settings);
     if (a) log.success('Removed git pre-commit block.');
@@ -235,7 +269,10 @@ function manage(action: string, pin?: string) {
     if (!a && !b) log.info('No NBCLI-managed hooks were installed.');
     return;
   }
-  if (action !== 'status') throw new Error('Expected install, uninstall or status.');
+  showHookStatus(gitRoot, settings);
+}
+
+function showHookStatus(gitRoot: string | undefined, settings: ClaudeSettings) {
   const claude = settings.hooks?.PreToolUse?.some((entry) =>
     entry.hooks?.some((h) => isManaged(h.command)),
   );
@@ -263,7 +300,7 @@ export const hooksCommand = new Command('hooks')
       const reason =
         error instanceof PolicyLoadError
           ? error.code
-          : error instanceof Error && !('code' in error) && !(error instanceof SyntaxError)
+          : error instanceof HookSetupError
             ? error.message
             : 'Check local hook paths, permissions and .claude/settings.json.';
       log.error(`Hook setup failed. ${reason}`);

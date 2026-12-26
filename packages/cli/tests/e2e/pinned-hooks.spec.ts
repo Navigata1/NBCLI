@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
@@ -56,6 +57,8 @@ describe.skipIf(process.platform === 'win32' || (!process.env.CI && !existsSync(
     const install = (pin: string) => nsb('hooks', 'install', '--policy-revision', pin);
     const contents = (file: string) => readFileSync(file, 'utf8');
     const revision = () => JSON.parse(nsb('check', 'plain.txt', '--json').stdout).policyRevision;
+    const commit = () =>
+      git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'test');
     const editor = (name: string) => {
       const command = JSON.parse(contents(settings)).hooks.PreToolUse[0].hooks[0].command;
       return run(
@@ -75,6 +78,7 @@ describe.skipIf(process.platform === 'win32' || (!process.env.CI && !existsSync(
       symlinkSync(cli, path.join(dir, 'nsb'));
       expect(git('init', '-q').status).toBe(0);
       pre = path.join(root, '.git/hooks/pre-commit');
+      mkdirSync(path.dirname(pre), { recursive: true });
       settings = path.join(root, '.claude/settings.json');
       config = path.join(root, '.mbf/mbf-governance.yaml');
       writeFileSync(config, project);
@@ -91,16 +95,6 @@ describe.skipIf(process.platform === 'win32' || (!process.env.CI && !existsSync(
       expect(editor('plain.txt').status).toBe(0);
       expect(editor('notes.txt').status).toBe(2);
       expect(git('add', 'plain.txt').status).toBe(0);
-      const commit = () =>
-        git(
-          '-c',
-          'user.name=Test',
-          '-c',
-          'user.email=test@example.invalid',
-          'commit',
-          '-qm',
-          'test',
-        );
       expect(commit().status).toBe(0);
       const before = git('rev-parse', 'HEAD').stdout;
       expect(git('mv', 'plain.txt', 'notes.txt').status).toBe(0);
@@ -114,25 +108,75 @@ describe.skipIf(process.platform === 'win32' || (!process.env.CI && !existsSync(
     it('blocks changed, malformed and missing policy in both installed commands', () => {
       expect(install(rev).status).toBe(0);
       expect(git('add', 'plain.txt').status).toBe(0);
-      for (const source of [project + '\n', 'permissions: [', null]) {
+      expect(commit().status).toBe(0);
+      const prior = git('rev-parse', 'HEAD').stdout;
+      writeFileSync(path.join(root, 'plain.txt'), 'second');
+      expect(git('add', 'plain.txt').status).toBe(0);
+      for (const [source, reason] of [
+        [project + '\n', 'policy_revision_mismatch'],
+        ['permissions: [', 'invalid_policy'],
+        [null, 'unavailable_policy'],
+      ] as const) {
         if (source === null) unlinkSync(config);
         else writeFileSync(config, source);
-        expect(editor('plain.txt').status).toBe(2);
-        expect(git('hook', 'run', 'pre-commit').status).toBe(1);
-        expect(contents(path.join(root, 'plain.txt'))).toBe('original');
+        const check = editor('plain.txt');
+        expect(check.status).toBe(2);
+        expect(check.stderr).toContain(reason);
+        const denied = commit();
+        expect(denied.status).toBe(1);
+        expect(denied.stderr + denied.stdout).toContain(reason);
+        expect(git('rev-parse', 'HEAD').stdout).toBe(prior);
+        expect(git('show', ':plain.txt').stdout).toBe('second');
+        expect(contents(path.join(root, 'plain.txt'))).toBe('second');
       }
+      writeFileSync(config, project);
+      expect(commit().status).toBe(0);
+    }, 30_000);
+
+    it('allows standalone defaults in a project with no policy, while a pin requires one', () => {
+      rmSync(path.dirname(config), { recursive: true });
+      const refused = install(rev);
+      expect(refused.status).toBe(1);
+      expect(refused.stdout + refused.stderr).toContain('unavailable_policy');
+      expect(existsSync(pre)).toBe(false);
+      expect(existsSync(settings)).toBe(false);
+      expect(nsb('hooks', 'install').status).toBe(0);
+      expect(contents(pre) + contents(settings)).not.toContain('--policy-revision');
+      expect(editor('plain.txt').status).toBe(0);
+      expect(git('add', 'plain.txt').status).toBe(0);
+      expect(commit().status).toBe(0);
+      expect(git('show', 'HEAD:plain.txt').stdout).toBe('original');
+      expect(existsSync(config)).toBe(false);
+    }, 30_000);
+
+    it('runs a pinned check before a user hook can exit successfully', () => {
+      writeFileSync(pre, '#!/bin/sh\nexit 0\n');
+      expect(install(rev).status).toBe(0);
+      writeFileSync(path.join(root, 'notes.txt'), 'must stay staged');
+      expect(git('add', 'notes.txt').status).toBe(0);
+      const result = commit();
+      expect(result.status).toBe(1);
+      expect(result.stderr + result.stdout).toContain('Write(notes.txt)');
+      expect(git('rev-parse', '--verify', 'HEAD').status).not.toBe(0);
+      expect(nsb('hooks', 'uninstall').status).toBe(0);
+      expect(contents(pre)).toBe('#!/bin/sh\nexit 0\n');
     }, 30_000);
 
     it('rejects a stale or malformed pin before touching either destination', () => {
       for (const pin of ['0'.repeat(64), 'x', rev + ' extra', '']) {
-        expect(install(pin).status).toBe(1);
+        const result = install(pin);
+        expect(result.status).toBe(1);
+        expect(result.stdout + result.stderr).toContain(
+          pin === '0'.repeat(64) ? 'policy_revision_mismatch' : 'invalid_policy',
+        );
         expect(existsSync(pre)).toBe(false);
         expect(existsSync(settings)).toBe(false);
       }
     }, 30_000);
 
     it('upgrades, rotates and uninstalls without silently dropping a pin or unrelated hooks', () => {
-      writeFileSync(pre, '#!/bin/sh\necho user-hook\n');
+      const custom = '#!/bin/sh\n\necho user-hook\n\n';
+      writeFileSync(pre, custom, { mode: 0o700 });
       expect(nsb('hooks', 'install').status).toBe(0);
       const obj = JSON.parse(contents(settings));
       obj.hooks.PreToolUse[0].hooks.push({ type: 'command', command: 'echo keep-me' });
@@ -152,9 +196,36 @@ describe.skipIf(process.platform === 'win32' || (!process.env.CI && !existsSync(
         expect(file.split(next)).toHaveLength(2);
       }
       expect(nsb('hooks', 'uninstall').status).toBe(0);
-      expect(contents(pre)).toContain('echo user-hook');
+      expect(contents(pre)).toBe(custom);
+      expect(statSync(pre).mode & 0o777).toBe(0o700);
       expect(contents(settings)).toContain('echo keep-me');
       expect(contents(pre) + contents(settings)).not.toContain('nsb check');
+    }, 30_000);
+
+    it('refuses changed managed sections and never appends shell commands to Python hooks', () => {
+      const python = '#!/usr/bin/env python3\nprint("user hook")\n';
+      writeFileSync(pre, python);
+      expect(install(rev).status).toBe(1);
+      expect(nsb('hooks', 'install').status).toBe(1);
+      expect(contents(pre)).toBe(python);
+      expect(existsSync(settings)).toBe(false);
+
+      writeFileSync(pre, '#!/bin/sh\n');
+      expect(install(rev).status).toBe(0);
+      const ready = contents(pre);
+      const saved = contents(settings);
+      const end = '# <<< nbcli managed <<<';
+      for (const edited of [
+        ready.replace(end, 'echo user-hook\n' + end),
+        ready.replace(end, ''),
+        ready + ready,
+      ]) {
+        writeFileSync(pre, edited);
+        expect(install(rev).status).toBe(1);
+        expect(nsb('hooks', 'uninstall').status).toBe(1);
+        expect(contents(pre)).toBe(edited);
+        expect(contents(settings)).toBe(saved);
+      }
     }, 30_000);
 
     it('refuses malformed settings, linked targets and redirected Git hooks before writes', () => {
@@ -170,6 +241,7 @@ describe.skipIf(process.platform === 'win32' || (!process.env.CI && !existsSync(
       expect(existsSync(pre)).toBe(false);
       unlinkSync(settings);
       expect(git('config', 'core.hooksPath', 'custom').status).toBe(0);
+      expect(nsb('hooks', 'status').status).toBe(1);
       expect(install(rev).status).toBe(1);
       expect(existsSync(pre)).toBe(false);
       expect(existsSync(settings)).toBe(false);

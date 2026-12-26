@@ -36,6 +36,14 @@ previously reviewed value.
 | File check | `nsb check notes.txt --require-project-policy --json` | `nsb check notes.txt --policy-revision "$REV" --json` |
 | PreToolUse stdin | `nsb check --hook --require-project-policy` | `nsb check --hook --policy-revision "$REV"` |
 | MCP stdio `evaluate_change` | `requireProjectPolicy: true` | `expectedPolicyRevision: "<64 lowercase hex characters>"` |
+| Install local commands | Unpinned installation permits standalone fallback | `nsb hooks install --policy-revision "$REV"` |
+
+Installation is a setup command. It exits 0 on success and 1 on refusal, including
+an unsupported destination or malformed settings. It has no JSON mode. A malformed pin
+produces `invalid_policy`, and a valid but stale pin produces `policy_revision_mismatch`.
+An absent required policy produces `unavailable_policy`. Pin checks run before writes.
+An installed pre-commit refusal exits 1. A pinned PreToolUse command exits 2 on refusal.
+A successful installation does not prove the host runs either command.
 
 A revision pin implies the project requirement. The SHA-256 revision covers the source bytes of
 the governance file and optional custom anchors, the effective anchor library and the resolved
