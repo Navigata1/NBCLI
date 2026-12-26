@@ -42,8 +42,11 @@ export default function HomePage() {
         <div>
           <h2>Try a TruthStar handoff</h2>
           <p>
-            Give the next reader the current source and a short note. In this example, a draft
-            points to the wrong category in Master Build Framework v2.5.
+            Pass a decision to another reader in four lines. Check this draft against the{' '}
+            <a href="https://github.com/Navigata1/NBB/blob/f92d61607be030a2084c8d48b1ad0ad073bd9921/master-build-framework/MASTER_BUILD_FRAMEWORK_v2.5.md?plain=1#L177-L181">
+              Master Build Framework v2.5 index
+            </a>
+            .
           </p>
         </div>
         <ol>
@@ -55,7 +58,10 @@ export default function HomePage() {
           <li>
             <span aria-hidden="true">02</span>
             <strong>Evidence</strong>
-            <p>The draft says 49. That covers dashboards. Payments &amp; Billing is 51.</p>
+            <p>
+              The draft points to MBF Category 49 (Dashboards &amp; Internal Tools). The right entry
+              is MBF Category 51 (Payments &amp; Billing).
+            </p>
           </li>
           <li>
             <span aria-hidden="true">03</span>
@@ -69,10 +75,10 @@ export default function HomePage() {
           </li>
         </ol>
         <details>
-          <summary>What if the author changes 49 to 51?</summary>
+          <summary>Can the corrected draft go live?</summary>
           <p>
-            The heading at 51 matches Payments &amp; Billing. The route passes. Publication stays on
-            hold until the owner approves it.
+            The corrected link reaches MBF Category 51 (Payments &amp; Billing). The route passes.
+            Publication stays on hold until the owner approves it.
           </p>
         </details>
       </section>

@@ -156,6 +156,15 @@ pre {
   white-space: pre-wrap;
 }
 
+.workflow a {
+  color: var(--accent-strong);
+  text-underline-offset: 0.2em;
+}
+
+.workflow a:hover {
+  color: var(--ink);
+}
+
 .workflow h2,
 details[open] summary {
   margin-bottom: 0.75rem;

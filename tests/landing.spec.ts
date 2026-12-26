@@ -8,6 +8,12 @@ const read = (file: string) => readFileSync(resolve(__dirname, '..', file), 'utf
 const guide = read('apps/docs/src/content/docs/cli.mdx');
 const router = read('vendor/nbb/bootstrap/NBB_CORE.md');
 
+const vendor = JSON.parse(read('vendor/nbb/MANIFEST.json'));
+const catalog =
+  'https://github.com/Navigata1/NBB/blob/' +
+  vendor.pinned_sha +
+  '/master-build-framework/MASTER_BUILD_FRAMEWORK_v2.5.md?plain=1#L177-L181';
+
 for (const width of [375, 1280]) {
   test(`a reader can preview and recheck a handoff at ${width}px`, async ({ page }) => {
     const errors: string[] = [];
@@ -34,10 +40,18 @@ for (const width of [375, 1280]) {
     await expect(example.getByRole('listitem')).toHaveCount(4);
     const route = router.match(/\| add payments \| MBF Category (\d+)\b/);
     expect(route).not.toBeNull();
-    await expect(example).toContainText('Payments & Billing is ' + route?.[1]);
+    expect(vendor.pinned_sha).toMatch(/^[a-f0-9]{40}$/);
+    await expect(
+      example.getByRole('link', { name: 'Master Build Framework v2.5 index' }),
+    ).toHaveAttribute('href', catalog);
+    const evidence = example.getByRole('listitem').nth(1);
+    await expect(evidence).toContainText('MBF Category 49 (Dashboards & Internal Tools)');
+    const target = 'MBF Category ' + route?.[1] + ' (Payments & Billing)';
+    await expect(evidence).toContainText(target);
     const answer = example.locator('details p');
     await expect(answer).toBeHidden();
     await example.locator('summary').click();
+    await expect(answer).toContainText(target);
     await expect(answer).toContainText('Publication stays on hold');
     await expect(answer).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open the build guide' })).toHaveAttribute(
