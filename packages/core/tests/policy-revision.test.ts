@@ -39,11 +39,10 @@ describe('project policy revision', () => {
   it('pins source bytes, effective profile and built-in anchors', () => {
     writeFileSync(config, JSON.stringify(project));
     writeFileSync(custom, '# Add custom anchors here\n');
-    const { policyRevision, instructionAnchors } = loadEffectivePolicy(dir, {
+    const { policyRevision } = loadEffectivePolicy(dir, {
       requireProjectPolicy: true,
     });
     expect(policyRevision).toMatch(/^[a-f0-9]{64}$/);
-    expect(instructionAnchors.permissions).toBeUndefined();
     const pin = { expectedPolicyRevision: policyRevision };
     expect(loadEffectivePolicy(dir, pin).policyRevision).toBe(policyRevision);
     expect(() => loadEffectivePolicy(dir, { ...pin, profileOverride: 'strict' })).toThrow(
@@ -57,6 +56,28 @@ describe('project policy revision', () => {
     expect(() => loadEffectivePolicy(dir, pin)).toThrow('policy_revision_mismatch');
   });
 
+  it('keeps the instruction preview snapshot separate from inline rules and compiled permissions', () => {
+    const rule = { id: 'review', patterns: ['base'], reason: 'review', adjustment: -0.2 };
+    const builtInAnchors = { security: [rule] };
+    writeFileSync(custom, JSON.stringify({ security: [{ ...rule, patterns: ['custom'] }] }));
+    writeFileSync(
+      config,
+      JSON.stringify({
+        ...project,
+        anchors: { security: [{ ...rule, patterns: ['inline'] }] },
+      }),
+    );
+    const { instructionAnchors, anchors } = loadEffectivePolicy(dir, {
+      builtInAnchors,
+      requireProjectPolicy: true,
+    });
+    expect(instructionAnchors.security[0].patterns).toEqual(['custom']);
+    expect(instructionAnchors.permissions).toBeUndefined();
+    expect(anchors.security[0].patterns).toEqual(['inline']);
+    expect(anchors.permissions).toHaveLength(1);
+    expect(builtInAnchors.security[0].patterns).toEqual(['base']);
+  });
+
   it('distinguishes unreadable sources from missing optional custom anchors', () => {
     writeFileSync(config, JSON.stringify(project));
     expect(loadEffectivePolicy(dir, { requireProjectPolicy: true }).policyRevision).toBeTruthy();
@@ -68,11 +89,23 @@ describe('project policy revision', () => {
     writeFileSync(config, JSON.stringify(project));
     writeFileSync(custom, 'extra: [{ name: example, pattern: marker }]');
     const policy = loadEffectivePolicy(dir);
-    expect(policy.anchors.extra[0].id).toBe('example');
+    expect(policy.anchors.extra[0]).toMatchObject({
+      id: 'example',
+      patterns: ['marker'],
+      adjustment: 0,
+      reason: 'Anchor triggered',
+    });
     expect(policy.policyRevision).toBeUndefined();
     expect(() => loadEffectivePolicy(dir, { requireProjectPolicy: true })).toThrow(
       'invalid_policy',
     );
+  });
+
+  it('rejects malformed shorthand and explicit fields without coercing them to defaults', () => {
+    for (const entry of ['name: 1', 'adjustment: "0"', 'enforce: "true"', 'unrecognized: true']) {
+      writeFileSync(custom, `extra: [{ pattern: example, ${entry} }]`);
+      expect(() => loadEffectivePolicy(dir)).toThrow(/^invalid_policy$/);
+    }
   });
 
   it('rejects invalid configuration, permissions and custom rules without leaking source text', () => {

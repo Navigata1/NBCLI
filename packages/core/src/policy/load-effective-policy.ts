@@ -11,7 +11,7 @@ import {
   type HookProfile,
   type PermissionConfig,
 } from '../types/config';
-import { normalizeAnchorCollection } from '../anchors/loader';
+import { normalizeAnchorCollection, normalizeRule } from '../anchors/loader';
 import { validateAnchorPatterns } from '../anchors/matcher';
 
 export interface EffectivePolicy {
@@ -22,7 +22,11 @@ export interface EffectivePolicy {
   disabledHooks: string[];
   /** The project policy used for this check. Absent in standalone mode. */
   policyRevision?: string;
-  /** Built-ins + workspace overrides as consumed by the instruction generators. */
+  /**
+   * Rendering contract for instruction previews. Use the built-ins and custom
+   * overrides from this exact load. Inline rules and compiled permissions belong
+   * only to the enforcement library in `anchors`.
+   */
   instructionAnchors: AnchorCollection;
 }
 
@@ -185,19 +189,21 @@ function parseAnchors(source: Buffer | undefined, requireComplete: boolean) {
   if (!groups || typeof groups !== 'object') throw new PolicyLoadError('invalid_policy');
   const complete = validateAnchorCollection(groups).valid;
   if (requireComplete && !complete) throw new PolicyLoadError('invalid_policy');
-  for (const [name, rules] of Object.entries(groups)) {
-    if (!Array.isArray(rules) || Object.hasOwn(Object.prototype, name)) {
+  for (const [category, rules] of Object.entries(groups)) {
+    if (!Array.isArray(rules) || Object.hasOwn(Object.prototype, category)) {
       throw new PolicyLoadError('invalid_policy');
     }
     if (complete) continue;
-    // Legacy checks also accept the loader's shorthand for a rule.
-    groups[name] = rules.map(({ name, pattern, ...rule }) => ({
-      id: name ?? 'anchor',
-      patterns: pattern === undefined ? [] : [pattern],
-      adjustment: 0,
-      reason: 'Anchor triggered',
-      ...rule,
-    }));
+    // Use the loader's shorthand defaults, but validate explicit fields before coercion.
+    groups[category] = rules.map(({ name, pattern, ...rule }) => {
+      if (
+        (name !== undefined && typeof name !== 'string') ||
+        (pattern !== undefined && typeof pattern !== 'string')
+      ) {
+        throw new PolicyLoadError('invalid_policy');
+      }
+      return { ...normalizeRule({ name, pattern }), ...rule };
+    });
   }
   if (!complete && !validateAnchorCollection(groups).valid)
     throw new PolicyLoadError('invalid_policy');
