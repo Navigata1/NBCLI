@@ -7,7 +7,7 @@ NBCLI is built to be driven by **AI agents and CI**, so exit codes are a stable 
 | Code | Meaning | Emitted by |
 |------|---------|-----------|
 | `0` | Success / allow / pass | every command on success; `check` verdict allow/warn; `eval` pass; `audit verify` intact |
-| `1` | Governance failure / blocked | A non-hook `check` blocks, `eval` or `policy export` cannot load policy, `eval` has a false negative or misses `--min-accuracy`, `budget` exceeds a cap, `audit verify` detects a break, `validate` finds a schema error, or flags are invalid. |
+| `1` | Governance failure / blocked | `preview` is blocked, a non-hook `check` blocks, `eval` or `policy export` cannot load policy, `eval` has a false negative or misses `--min-accuracy`, `budget` exceeds a cap, `audit verify` detects a break, `validate` finds a schema error, or flags are invalid. |
 | `2` | **Agent edit blocked** (Claude Code PreToolUse contract) | `check --hook` blocks on a policy denial, an invalid target, a policy load or revision failure, or `hook_disabled` when a project check is required. See advisory exceptions below. |
 | `1` | Hook management refused | `hooks install`, `hooks status` or `hooks uninstall` cannot validate the request or safely access the configuration. See [hook setup](#hook-setup). |
 
@@ -16,6 +16,7 @@ NBCLI is built to be driven by **AI agents and CI**, so exit codes are a stable 
 `--json` emits a pretty-printed JSON object on stdout and suppresses the banner/tables:
 
 - `nsb check [paths] --json` → `{ profile, verdict, totalAdjustment, enforceAdjustment, reasons, matches, policyRevision?, error? }`
+- `nsb preview --json` → `{ schemaVersion: 1, verdict, policyRevision }`
 - `nsb eval --json` → `{ profile, total, correct, accuracy, blockPrecision, blockRecall, falseNegatives, falsePositives, cases }` or `{ error }` on a policy load failure.
 - `nsb model-route --json` → the `RouteDecision` (or the matrix array with `--matrix`)
 - `nsb stats --json` → `{ entries, byKind, totalUsd, totalTokens }`
@@ -24,6 +25,36 @@ NBCLI is built to be driven by **AI agents and CI**, so exit codes are a stable 
 Exit codes are unchanged by `--json`. A failed policy or target check emits an error code,
 empty matches and no revision. The PreToolUse hook uses stderr and its exit code even with
 `--json`. Failed policy exports leave stdout and any existing output file untouched.
+
+## Previewing a project policy
+
+Run `nsb preview --json` at the project root. It loads the project policy and dry-runs
+the selected instruction generators. A verdict of `ready` or `warning` exits 0 with a
+64-character lowercase SHA-256 revision. An unavailable or invalid policy, no selected
+tools or an incomplete render returns `blocked`, exits 1 and sets the revision to
+`null`. JSON omits paths, config values and diagnostics. Use `nsb preview` locally
+to inspect warnings. Preview assumes regeneration with overwrites enabled. It never
+writes instructions or grants permission to change files.
+
+## Checking instruction files
+
+Omitting `tools.enabled` keeps the defaults. An empty selection or unknown tool
+blocks instruction generation, even without TruthStar. `nsb doctor` and
+`nsb validate` report selection errors separately from handoff errors.
+
+With `tools.truthstar: true`, a missing, zero-byte, unreadable or linked
+project page blocks generation. So do links at checked destinations or
+edited or unstamped selected instruction files. These checks apply to
+`init --truthstar`, `update`, dry runs, `update --check`, `doctor`, `validate`
+and `preview`. A guard refusal exits 1. In particular, `preview --json`
+returns `{"schemaVersion":1,"verdict":"blocked","policyRevision":null}`
+on refusal. The revision does not cover the page contents.
+
+`skill add` checks its own destination even if the skill is outside the
+configured set. With opt-in disabled, a legacy skill with NBCLI’s header
+can be regenerated after a private recovery copy is saved. A damaged stamp,
+unrecognized header, linked destination or failed backup blocks replacement
+and exits 1. See [skill migration](../README.md#optional-project-handoff).
 
 ## Checking a project policy
 

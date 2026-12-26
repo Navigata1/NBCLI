@@ -21,6 +21,10 @@ const stripStamp = (s: string) => s.replace(STAMP_RE, '');
 const stamp = (body: string) =>
   `${body}\n<!-- nbcli-generated sha256:${bodyHash(body)} -- do not edit; regenerate with \`nsb update\` -->\n`;
 
+export function hasIntactStamp(onDisk: string): boolean {
+  return onDisk.match(STAMP_CAPTURE)?.[1] === bodyHash(stripStamp(onDisk));
+}
+
 export interface GenCheckResult {
   ok: boolean;
   issues: string[];
@@ -46,8 +50,7 @@ export function checkGeneratedFiles(
     }
     const onDisk = readFileSync(outPath, 'utf-8');
     const onDiskBody = stripStamp(onDisk);
-    const embedded = onDisk.match(STAMP_CAPTURE)?.[1];
-    if (!embedded || embedded !== bodyHash(onDiskBody)) {
+    if (!hasIntactStamp(onDisk)) {
       issues.push(`hand-edited (stamp mismatch): ${generator.relPath}`);
     } else if (onDiskBody !== generator.render(config, anchors)) {
       issues.push(`out of sync with config (run \`nsb update\`): ${generator.relPath}`);
@@ -68,6 +71,7 @@ export function generateToolFiles(
   anchors: AnchorCollection,
   tools: string[],
   force: boolean,
+  legacySkill?: string,
 ): GeneratedFile[] {
   const created: GeneratedFile[] = [];
   const written = new Set<string>();
@@ -77,7 +81,12 @@ export function generateToolFiles(
     // De-dupe shared targets (e.g. codex + grok both -> AGENTS.md): write once,
     // but still record every tool the file serves.
     if (!written.has(outPath)) {
-      writeFileSafe(outPath, stamp(generator.render(config, anchors)), force);
+      // Only standalone, opt-out `skill add` historically emitted an unstamped body.
+      const content =
+        generator.tool === 'skill' && !config.tools?.truthstar && legacySkill !== undefined
+          ? legacySkill
+          : stamp(generator.render(config, anchors));
+      writeFileSafe(outPath, content, force);
       written.add(outPath);
     }
     created.push({ tool: generator.tool, label: generator.label, path: outPath });

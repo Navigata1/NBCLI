@@ -22,6 +22,12 @@ export interface EffectivePolicy {
   disabledHooks: string[];
   /** The project policy used for this check. Absent in standalone mode. */
   policyRevision?: string;
+  /**
+   * Rendering contract for instruction previews. Use the built-ins and custom
+   * overrides from this exact load. Inline rules and compiled permissions belong
+   * only to the enforcement library in `anchors`.
+   */
+  instructionAnchors: AnchorCollection;
 }
 
 export interface LoadEffectivePolicyOptions {
@@ -221,8 +227,8 @@ export function resolveEffectiveProfile(config?: GovernanceConfig, override?: st
 }
 
 /**
- * Single canonical policy loader shared by `nsb check`, `nsb eval`, `nsb policy export`,
- * and `nsb-mcp` (`evaluate_change`, `verify_autonomy`, `list_anchors`).
+ * Shared policy loader for CLI checks, previews, evaluation, policy export
+ * and MCP tools (`evaluate_change`, `verify_autonomy`, `list_anchors`).
  *
  * Precedence order:
  * 1. Built-in anchors (supplied via `options.builtInAnchors`, or `.mbf/anchors.yaml` fallback)
@@ -277,6 +283,7 @@ export function loadEffectivePolicy(
       config,
       profile,
       anchors,
+      instructionAnchors,
       policyRevision,
       disabledHooks: config?.hooks?.disabled ?? [],
     };
