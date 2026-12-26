@@ -39,7 +39,7 @@ If your need is not listed below, THEN load `BRIDGE.md`.
 | integrate tools / MCP | Blueprint Part VI (Sec 24-27) + skill `mcp-builder` |
 | manage long context / compress | Blueprint Sec 16, 20 + MBF Category 34 |
 | test | Blueprint Part IX (Sec 42-45) + MBF Category 46 |
-| deploy / CI-CD / observe | Blueprint Part XI (Sec 50-53) + MBF Category 43 |
+| deploy / CI-CD / observe | Blueprint Part XI (Sec 50-53) + MBF Category 43, 55 |
 | pick a model | Blueprint Sec 13 + MBF Category 33 |
 | orchestrate parallel agents | skill `parallel-agent` |
 | work safely with a human | Blueprint Part XIV (Human-Agent Collaboration) |
@@ -151,4 +151,4 @@ CONFIDENCE ASSESSMENT
 - Final confidence + level
 - Recommendation
 
-<!-- nbcli-generated sha256:b5ab89e0ba27afa67b3c24fbc99e4258d2057ace5e6a367ed9a707faf393933c -- do not edit; regenerate with `nsb update` -->
+<!-- nbcli-generated sha256:d78316c4ea23291e6f72780340e62a7b8a3d6144682b6209a44813540ae8095f -- do not edit; regenerate with `nsb update` -->

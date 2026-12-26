@@ -72,7 +72,7 @@ If your need is not listed below, THEN load \`BRIDGE.md\`.
 | integrate tools / MCP | Blueprint Part VI (Sec 24-27) + skill \`mcp-builder\` |
 | manage long context / compress | Blueprint Sec 16, 20 + MBF Category 34 |
 | test | Blueprint Part IX (Sec 42-45) + MBF Category 46 |
-| deploy / CI-CD / observe | Blueprint Part XI (Sec 50-53) + MBF Category 43 |
+| deploy / CI-CD / observe | Blueprint Part XI (Sec 50-53) + MBF Category 43, 55 |
 | pick a model | Blueprint Sec 13 + MBF Category 33 |
 | orchestrate parallel agents | skill \`parallel-agent\` |
 | work safely with a human | Blueprint Part XIV (Human-Agent Collaboration) |`,
@@ -91,9 +91,7 @@ ${factors}
 Thresholds: ${thresholds}`);
 
   const anchorsBlock =
-    anchorSummary === 'none'
-      ? `Anchors loaded: none`
-      : `Anchors loaded:\n${anchorSummary}`;
+    anchorSummary === 'none' ? `Anchors loaded: none` : `Anchors loaded:\n${anchorSummary}`;
 
   sections.push(`## Risk anchors
 ${anchorsBlock}
