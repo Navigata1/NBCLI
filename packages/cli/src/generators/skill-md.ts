@@ -8,9 +8,7 @@ import { buildInstructionBody } from './instruction-base';
  * generator follows the Cursor-rules frontmatter pattern rather than the plain
  * Markdown-header pattern of claude-md.ts.
  */
-export const generateSkillMd = (config: GovernanceConfig, anchors: AnchorCollection) => {
-  const body = buildInstructionBody(config, anchors);
-  return `---
+export const SKILL_PREAMBLE = `---
 name: north-star-build
 description: Governed-autonomy guardrails (confidence calibration, risk anchors, hook profile, budgets, permissions) compiled from .mbf/mbf-governance.yaml. Use before file changes, when touching risky paths (auth/secrets/migrations), or before autonomous multi-step work.
 license: MIT
@@ -23,5 +21,7 @@ Skip this skill for trivial, risk-free single-line edits with no anchor match; f
 with no mutation; and when a more specific project skill already governs the task. It governs change +
 autonomy — it is not a general coding assistant.
 
-${body}`;
-};
+`;
+
+export const generateSkillMd = (config: GovernanceConfig, anchors: AnchorCollection) =>
+  SKILL_PREAMBLE + buildInstructionBody(config, anchors);

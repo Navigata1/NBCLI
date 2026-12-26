@@ -36,7 +36,8 @@ export const isBashOrExecTarget = (target: AnchorMatchTarget): boolean => {
   const base = normalized.split('/').pop()?.toLowerCase() ?? '';
   if (EXEC_BASENAMES.has(base)) return true;
   if (EXEC_DIR_RE.test(normalized)) return true;
-  if (typeof target.content === 'string' && target.content.trimStart().startsWith('#!')) return true;
+  if (typeof target.content === 'string' && target.content.trimStart().startsWith('#!'))
+    return true;
   return false;
 };
 
@@ -50,9 +51,7 @@ const ruleAppliesToTarget = (rule: AnchorRule, target: AnchorMatchTarget): boole
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const globToRegex = (pattern: string) => {
-  const escaped = escapeRegex(pattern)
-    .replace(/\\\*/g, '.*')
-    .replace(/\\\?/g, '.');
+  const escaped = escapeRegex(pattern).replace(/\\\*/g, '.*').replace(/\\\?/g, '.');
   return new RegExp(`^${escaped}$`, 'i');
 };
 
@@ -83,6 +82,19 @@ const patternToRegex = (pattern: string, match: AnchorMatchType) => {
   }
   return new RegExp(escapeRegex(pattern), 'i');
 };
+
+/** Check expressions at policy load time, even when no current target exercises the rule. */
+export function validateAnchorPatterns(anchors: AnchorCollection): void {
+  for (const rules of Object.values(anchors)) {
+    for (const rule of rules) {
+      for (const pattern of rule.patterns) {
+        if (!pattern.trim()) throw new Error('Empty anchor pattern');
+        const type = resolveMatchType(pattern, rule.match);
+        if (type === 'regex') patternToRegex(pattern, type);
+      }
+    }
+  }
+}
 
 const matchesTarget = (value: string | undefined, pattern: string, match: AnchorMatchType) => {
   if (!value) return false;

@@ -17,7 +17,11 @@ fails the gate and blocks merge.
   match. This is the ONLY supported way the doctrine changes — never hand-edit `vendor/nbb/`.
 
 ## Layer 2 — config → generated files (content-hash)
-- Every file NBCLI generates carries a content-hash stamp: `<!-- nbcli-generated sha256:… -->`.
+- Instruction files managed by `nsb init` and `nsb update` carry a content-hash stamp
+  (`<!-- nbcli-generated sha256:… -->`). Opted-in TruthStar projects use this same
+  format for `nsb skill add`. The standalone skill command otherwise preserves its
+  legacy unstamped bytes for compatibility. See [skill migration](../README.md#optional-project-handoff)
+  before adopting an unstamped skill.
 - **`nsb update --check`** regenerates from `.mbf` + verifies each on-disk file is (a) unedited
   (stamp matches its body) and (b) in sync with the current config/anchors. Drift → exit 1.
 - Gate step: `self-portability` (NBCLI runs this on its OWN committed `CLAUDE.md`/`AGENTS.md`/etc.).

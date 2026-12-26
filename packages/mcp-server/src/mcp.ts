@@ -2,7 +2,14 @@ import path from 'path';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import type { AnchorMatch, AutonomyConfig, AutonomyDomain, ConfidenceThresholds, LedgerKind } from '@nsb/core';
+import { PolicyLoadError } from '@nsb/core';
+import type {
+  AnchorMatch,
+  AutonomyConfig,
+  AutonomyDomain,
+  ConfidenceThresholds,
+  LedgerKind,
+} from '@nsb/core';
 import { checkConfidence, type CheckConfidenceInput } from './tools/check-confidence';
 import { verifyAutonomy } from './tools/verify-autonomy';
 import { logDecision } from './tools/log-decision';
@@ -23,7 +30,10 @@ export const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        config: { type: 'object', description: 'GovernanceConfig (needs confidence.factors/thresholds)' },
+        config: {
+          type: 'object',
+          description: 'GovernanceConfig (needs confidence.factors/thresholds)',
+        },
         anchors: { type: 'object', description: 'AnchorCollection (category -> rule[])' },
         factorScores: { type: 'object', description: 'map of factor -> raw 1..5 score' },
         targets: { type: 'array', description: 'AnchorMatchTarget[] ({ path?, content? })' },
@@ -52,11 +62,20 @@ export const MCP_TOOLS = [
         domain: {
           type: 'string',
           enum: ['security', 'db_migration', 'prod_deploy', 'financial', 'general'],
-          description: 'Optional domain to apply NBB autonomy caps (financial L2, db_migration/prod_deploy L3, security L4)',
+          description:
+            'Optional domain to apply NBB autonomy caps (financial L2, db_migration/prod_deploy L3, security L4)',
         },
-        requestedLevel: { type: 'number', description: 'Optional requested autonomy level (defaults to workspace autonomy.default_level)' },
+        requestedLevel: {
+          type: 'number',
+          description:
+            'Optional requested autonomy level (defaults to workspace autonomy.default_level)',
+        },
         autonomy: { type: 'object', description: 'Optional AutonomyConfig override' },
-        targetPaths: { type: 'array', items: { type: 'string' }, description: 'Optional paths for domain inference' },
+        targetPaths: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional paths for domain inference',
+        },
       },
       required: ['score'],
     },
@@ -84,10 +103,41 @@ export const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        targets: { type: 'array', description: 'AnchorMatchTarget[] ({ path, content?, kind? })' },
-        profile: { type: 'string', enum: ['minimal', 'standard', 'strict'], description: 'hook profile override (defaults to workspace profile)' },
-        anchors: { type: 'object', description: 'optional AnchorCollection override; defaults to workspace effective policy' },
-        domain: { type: 'string', enum: ['security', 'db_migration', 'prod_deploy', 'financial', 'general'] },
+        targets: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            properties: {
+              path: { type: 'string', pattern: '\\S' },
+              content: { type: 'string' },
+              kind: { type: 'string', enum: ['file', 'bash'] },
+            },
+            required: ['path'],
+          },
+        },
+        requireProjectPolicy: {
+          type: 'boolean',
+          description: 'Require a valid project policy, no anchor override.',
+        },
+        expectedPolicyRevision: {
+          type: 'string',
+          pattern: '^[0-9a-f]{64}$',
+          description: 'Require the exact project policy revision and profile.',
+        },
+        profile: {
+          type: 'string',
+          enum: ['minimal', 'standard', 'strict'],
+          description: 'hook profile override (defaults to workspace profile)',
+        },
+        anchors: {
+          type: 'object',
+          description: 'optional AnchorCollection override; defaults to workspace effective policy',
+        },
+        domain: {
+          type: 'string',
+          enum: ['security', 'db_migration', 'prod_deploy', 'financial', 'general'],
+        },
         confidenceScore: { type: 'number' },
       },
       required: ['targets'],
@@ -95,12 +145,14 @@ export const MCP_TOOLS = [
   },
   {
     name: 'list_anchors',
-    description: 'Return the active workspace risk anchor library (built-ins + custom + compiled permissions) so an agent can introspect the active policy.',
+    description:
+      'Return the active workspace risk anchor library (built-ins + custom + compiled permissions) so an agent can introspect the active policy.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'audit_query',
-    description: 'Query the tamper-evident run ledger (filter by kind/since) and return counts + a spend summary.',
+    description:
+      'Query the tamper-evident run ledger (filter by kind/since) and return counts + a spend summary.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -166,10 +218,21 @@ export function createMcpServer(): Server {
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args = {} } = request.params;
     try {
-      const result = callTool(name, args as Record<string, unknown>);
+      // Workspace and ledger overrides are library-only. The stdio host selects both.
+      const input = { ...args };
+      delete input.root;
+      delete input.ledgerFile;
+      const result = callTool(name, input);
       return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
     } catch (err) {
-      return { content: [{ type: 'text', text: `Error: ${(err as Error).message}` }], isError: true };
+      const text =
+        err instanceof PolicyLoadError
+          ? JSON.stringify({ error: err.code })
+          : `Error: ${(err as Error).message}`;
+      return {
+        content: [{ type: 'text', text }],
+        isError: true,
+      };
     }
   });
 
