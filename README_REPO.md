@@ -41,7 +41,9 @@ so existing checkouts include previously unchanged pages. The
 [Starlight collection](https://starlight.astro.build/manual-setup/)
 lives in `apps/docs/src/content.config.ts`. A missing route, a wrong heading or
 a page without a searchable body fails the build. The route check also verifies the English search index. Run `pnpm --filter @nsb/docs preview` to inspect the result.
-To add a page, update the sidebar and the [route check](apps/docs/scripts/verify-routes.mjs).
+To add a page, update the sidebar, [route check](apps/docs/scripts/verify-routes.mjs)
+and [navigation test](tests/documentation.spec.ts). The browser workflow
+runs on pull requests targeting main or master and on pushes to those branches.
 
 With the Playwright browsers installed, `pnpm exec playwright test` builds
 the guides and serves them on `127.0.0.1:4391`. Keep this port free. The tests

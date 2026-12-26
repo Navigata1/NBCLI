@@ -28,10 +28,9 @@ nsb init --yes --profile professional --tools claude,cursor,codex,skill
 Creates `.mbf/{mbf-governance,anchors,custom-anchors}.yaml`, plus `CLAUDE.md`, `AGENTS.md`,
 `.cursor/rules/mbf.mdc`, and `.claude/skills/north-star-build/SKILL.md`.
 
-For a project handoff, keep a reviewed `TRUTHSTAR.md` at the root. Check
-`nsb init --help` for optional link support before initializing. See the
-[CLI guide](apps/docs/src/content/docs/cli.mdx) for the manual path and
-the difference between routing a request and enforcing an action.
+To pass a review to another person or model, try the optional
+[manual TruthStar exercise](apps/docs/src/content/docs/cli.mdx#hand-a-decision-to-another-reader).
+It requires no extra CLI flags. Keep the decision to act with the project owner.
 
 ## 3) Validate & diagnose
 

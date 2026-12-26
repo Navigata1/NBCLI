@@ -13,11 +13,10 @@ Look for these sections.
 - `autonomy`
 - `tools.enabled`
 
-The tools list determines which entry files NBCLI manages. If the installed
-generator supports `--truthstar`, you can opt in on an existing project by
-setting `truthstar: true` inside the existing `tools` mapping. Keep the selected
-tools and add a reviewed, nonempty `TRUTHSTAR.md` at the root first. Use
-`nsb update --dry-run` and check the proposed files before regenerating.
-To remove the links, set `truthstar: false` and regenerate.
+The tools list determines which entry files NBCLI manages. Keep a file
+you maintain by hand out of the generated set. Review the proposed writes
+with `nsb update --dry-run` and validate settings with `nsb validate`.
+Only use keys supported by the schema that comes with your CLI.
 
-Review [CLI options](/cli/) before applying settings with a different binary.
+The [manual handoff](/cli/#hand-a-decision-to-another-reader) works
+without changing these settings.
