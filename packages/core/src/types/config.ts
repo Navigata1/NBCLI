@@ -123,6 +123,8 @@ export interface GovernanceConfig {
   autonomy?: AutonomyConfig;
   tools?: {
     enabled?: string[];
+    /** Point generated instructions at the project-owned TRUTHSTAR.md. */
+    truthstar?: boolean;
   };
   hooks?: HooksConfig;
   budgets?: BudgetConfig;

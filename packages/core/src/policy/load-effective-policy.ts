@@ -227,8 +227,8 @@ export function resolveEffectiveProfile(config?: GovernanceConfig, override?: st
 }
 
 /**
- * Single canonical policy loader shared by `nsb check`, `nsb eval`, `nsb policy export`,
- * and `nsb-mcp` (`evaluate_change`, `verify_autonomy`, `list_anchors`).
+ * Shared policy loader for CLI checks, previews, evaluation, policy export
+ * and MCP tools (`evaluate_change`, `verify_autonomy`, `list_anchors`).
  *
  * Precedence order:
  * 1. Built-in anchors (supplied via `options.builtInAnchors`, or `.mbf/anchors.yaml` fallback)

@@ -106,6 +106,13 @@ export const ALL_TOOLS = TOOL_GENERATORS.map((generator) => generator.tool);
 /** Default tools selected by `init` when none are specified. */
 export const DEFAULT_TOOLS = ['claude', 'cursor', 'codex', 'skill'];
 
+/** Only an omitted selection means defaults. Invalid or empty selections plan no writes. */
+export function configuredTools(config: GovernanceConfig): string[] {
+  const enabled = config.tools?.enabled;
+  if (enabled === undefined) return DEFAULT_TOOLS;
+  return Array.isArray(enabled) && enabled.every((tool) => typeof tool === 'string') ? enabled : [];
+}
+
 export const getGenerator = (tool: string): ToolGenerator | undefined =>
   TOOL_GENERATORS.find((generator) => generator.tool === tool);
 

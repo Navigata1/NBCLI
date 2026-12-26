@@ -21,6 +21,8 @@ describe('buildReport verdict', () => {
   it('blocks when no tools are selected', () => {
     const r = buildReport({ root: ROOT, config, tools: [], force: false, planned: [] });
     expect(r.verdict).toBe('blocked');
+    expect(r.blockers).toHaveLength(1);
+    expect(r.blockers[0]).toContain('tools.enabled');
   });
 
   it('warns on collisions without --force', () => {

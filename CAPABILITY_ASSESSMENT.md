@@ -21,6 +21,7 @@ and successful `build`, `typecheck`, `lint` and `scan` tasks. It also covered li
 |---|---|---|
 | Global `--dry-run` readiness preview (ready/warning/blocked) | ✅ | `nsb init --dry-run`, `nsb preview` and `nsb preview --json` (verdict and project policy revision), tested without writes or model calls |
 | Portable one-source-of-truth → **11 adapters** (Claude/Cursor/Codex/Grok/SKILL/Windsurf/Cline/Gemini/Copilot/Aider/Junie) | ✅ | generator registry + `nsb adapters --detect`; e2e + unit tests |
+| Optional TruthStar handoff (`--truthstar`, `tools.truthstar`) | ✅ REAL checks / 🟡 ADVISORY pointer | The CLI checks the root page, links and edits before generating instructions, including `skill add`. Hosts choose whether to follow the pointer. It grants no permissions. |
 | Hook profiles `minimal\|standard\|strict` (drive enforcement) | ✅ | select the block/warn verdict in `nsb check` + hooks; rendered into instructions; decision unit-tested |
 | **Enforced governance** (git pre-commit + Claude PreToolUse hooks) | ✅ | `nsb hooks install` + `nsb check` deterministically **block** risky changes (exit 1 / exit 2); only `enforce`-flagged anchors block (precision-tested: `/auth/` ≠ `author/`); covers Write/Edit/MultiEdit/NotebookEdit (Bash writes out of scope); **fails closed** if `nsb` missing or payload unparsable. Local scope (machine + agent harness) |
 | `model-route` (Opus 4.8 orchestration, cheap subtasks, fast/effort) | ✅ (recommender) | deterministic + unit-tested; **recommends**, does not execute models |
@@ -65,7 +66,7 @@ and successful `build`, `typecheck`, `lint` and `scan` tasks. It also covered li
 | Secret scan | ✅ | high-signal provider/key scanner (all tracked files clean), in CI |
 | Build / test / lint / typecheck green | ✅ | all gates; typecheck was previously broken and is now enforced |
 | Governance eval harness (`nsb eval`) | ✅ | labeled fixtures → accuracy / block precision / recall; bundled set scores 100% (unit-tested, per-fixture); exits nonzero on any false negative |
-| Machine-readable surface (`--json`) + `nsb stats` | ✅ | `--json` on check/eval/model-route/stats; exit-code contract (docs/EXIT_CODES.md); local-only stats (no network) |
+| Machine-readable surface (`--json`) + `nsb stats` | ✅ | `--json` on check/eval/model-route/preview/stats; exit-code contract (docs/EXIT_CODES.md); local-only stats (no network) |
 | Monolithic distributable | ✅ | `build:standalone` → single file, run from `/tmp` with no node_modules |
 | Reusable GitHub Action (`action.yml`) | ✅ artifact / 🟡 runtime | composite action runs `nsb check`/`nsb eval`; **install depends on npm publish** |
 | Docker image (`Dockerfile`) | ✅ | multi-stage → standalone monolith on `node:22-alpine`, `nsb` entrypoint; buildable (not pushed here) |
