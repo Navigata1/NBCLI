@@ -64,16 +64,15 @@ export function buildWorkflowPlan(name: string, goal: string): WorkflowPlan {
   };
 }
 
+function nonEmptyString(value: unknown): boolean {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+// An alias can supply a missing contract, but cannot excuse malformed data alongside it.
 function hasNonEmptySpec(singular: unknown, plural: unknown): boolean {
-  if (typeof singular === 'string' && singular.trim().length > 0) return true;
-  if (
-    Array.isArray(plural) &&
-    plural.length > 0 &&
-    plural.every((item) => typeof item === 'string' && item.trim().length > 0)
-  ) {
-    return true;
-  }
-  return false;
+  if (singular !== undefined && !nonEmptyString(singular)) return false;
+  if (plural === undefined) return singular !== undefined;
+  return Array.isArray(plural) && plural.length > 0 && plural.every(nonEmptyString);
 }
 
 /** Lint a workflow plan spec (shape, caps, typed stage IO, and verification contracts). Pure + testable. */
@@ -85,10 +84,18 @@ export function validateWorkflowPlan(plan: unknown): { valid: boolean; errors: s
   const p = plan as Partial<WorkflowPlan> & { stages?: unknown };
   if (typeof p.name !== 'string' || !p.name.trim()) errors.push('name: required non-empty string');
   if (typeof p.goal !== 'string' || !p.goal.trim()) errors.push('goal: required non-empty string');
-  if (typeof p.concurrency_cap !== 'number' || !Number.isFinite(p.concurrency_cap) || p.concurrency_cap < 1) {
+  if (
+    typeof p.concurrency_cap !== 'number' ||
+    !Number.isFinite(p.concurrency_cap) ||
+    p.concurrency_cap < 1
+  ) {
     errors.push('concurrency_cap: positive number required');
   }
-  if (typeof p.total_agent_cap !== 'number' || !Number.isFinite(p.total_agent_cap) || p.total_agent_cap < 1) {
+  if (
+    typeof p.total_agent_cap !== 'number' ||
+    !Number.isFinite(p.total_agent_cap) ||
+    p.total_agent_cap < 1
+  ) {
     errors.push('total_agent_cap: positive number required');
   }
   if (
@@ -131,17 +138,19 @@ export function validateWorkflowPlan(plan: unknown): { valid: boolean; errors: s
       if (typeof s.parallel !== 'boolean') {
         errors.push(`stages[${i}].parallel: boolean required`);
       }
-      const hasAdversarialFlag = typeof s.adversarial_verify === 'boolean';
-      const hasExplicitCheck =
-        (typeof s.check === 'string' && s.check.trim().length > 0) ||
-        (typeof s.verification === 'string' && s.verification.trim().length > 0);
-      if (!hasAdversarialFlag && !hasExplicitCheck) {
-        errors.push(`stages[${i}].adversarial_verify: boolean (or non-empty check/verification) required`);
+      const hasExplicitCheck = nonEmptyString(s.check) || nonEmptyString(s.verification);
+      if (
+        typeof s.adversarial_verify !== 'boolean' &&
+        (s.adversarial_verify !== undefined || !hasExplicitCheck)
+      ) {
+        errors.push(
+          `stages[${i}].adversarial_verify: boolean (or non-empty check/verification) required`,
+        );
       }
-      if (s.check !== undefined && (typeof s.check !== 'string' || !s.check.trim())) {
+      if (s.check !== undefined && !nonEmptyString(s.check)) {
         errors.push(`stages[${i}].check: must be a non-empty string when provided`);
       }
-      if (s.verification !== undefined && (typeof s.verification !== 'string' || !s.verification.trim())) {
+      if (s.verification !== undefined && !nonEmptyString(s.verification)) {
         errors.push(`stages[${i}].verification: must be a non-empty string when provided`);
       }
       if (s.adversarial_verify === true || hasExplicitCheck) {
@@ -149,14 +158,18 @@ export function validateWorkflowPlan(plan: unknown): { valid: boolean; errors: s
       }
     });
     if (!hasVerificationStage) {
-      errors.push('stages: at least one stage must enable adversarial_verify or declare a check/verification gate');
+      errors.push(
+        'stages: at least one stage must enable adversarial_verify or declare a check/verification gate',
+      );
     }
   }
   return { valid: errors.length === 0, errors };
 }
 
 export const workflowCommand = new Command('workflow')
-  .description('Emit/validate a bounded parallel sub-agent plan (typed IO, caps, adversarial verify)')
+  .description(
+    'Emit/validate a bounded parallel sub-agent plan (typed IO, caps, adversarial verify)',
+  )
   .argument('[action]', 'plan | show | validate', 'show')
   .option('-n, --name <name>', 'workflow name', 'review')
   .option('-g, --goal <goal>', 'one-line goal', 'Review the current diff for correctness and risk')
@@ -199,7 +212,9 @@ export const workflowCommand = new Command('workflow')
       const outPath = path.resolve(root, '.mbf', 'workflows', `${plan.name}.json`);
       writeFileSafe(outPath, `${JSON.stringify(plan, null, 2)}\n`, true);
       log.success(`Wrote plan ${colors.dim(path.relative(root, outPath))}`);
-      log.dim('Hand this spec to your agent harness to execute (NBCLI emits, it does not run models).');
+      log.dim(
+        'Hand this spec to your agent harness to execute (NBCLI emits, it does not run models).',
+      );
       return;
     }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { execSync } from 'child_process';
 import { tmpdir } from 'os';
 import path from 'path';
@@ -46,4 +46,20 @@ describe.skipIf(!cliBuilt)('cli e2e sandbox + workflow validate', () => {
     const { code } = runExit('workflow validate --file bad.json');
     expect(code).toBe(1);
   });
+
+  it('rejects each missing or empty stage handoff in an otherwise valid plan', () => {
+    run('workflow plan');
+    const file = path.join(dir, '.mbf', 'workflows', 'review.json');
+    const original = readFileSync(file, 'utf-8');
+    for (const key of ['input', 'output', 'adversarial_verify']) {
+      for (const value of [undefined, '   ']) {
+        const plan = JSON.parse(original);
+        plan.stages[0][key] = value;
+        writeFileSync(file, JSON.stringify(plan));
+        const { code, out } = runExit('workflow validate');
+        expect(code).toBe(1);
+        expect(out).toContain(`stages[0].${key}`);
+      }
+    }
+  }, 30_000);
 });
