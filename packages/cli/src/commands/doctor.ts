@@ -5,11 +5,12 @@ import { execSync } from 'child_process';
 import { parse } from 'yaml';
 import ora from 'ora';
 import Table from 'cli-table3';
-import { validateAnchorCollection, validateGovernanceConfig } from '@nsb/schema';
+import { validateAnchorCollection } from '@nsb/schema';
 import type { AnchorCollection, GovernanceConfig } from '@nsb/core';
 import { HOOK_PROFILE_BY_GOVERNANCE, verifyLedger } from '@nsb/core';
-import { TOOL_GENERATORS, resolveOutPath } from '../generators/registry.js';
-import { configuredTools, truthStarIssue } from '../utils/truthstar.js';
+import { TOOL_GENERATORS, configuredTools, resolveOutPath } from '../generators/registry.js';
+import { readInstructionConfig } from '../utils/instruction-config.js';
+import { truthStarIssue } from '../utils/truthstar.js';
 import { log } from '../utils/logger.js';
 import { printMini } from '../utils/banner.js';
 import { colors, icons } from '../utils/theme.js';
@@ -129,6 +130,7 @@ export const doctorCommand = new Command('doctor')
     const configPath = path.resolve(root, '.mbf', 'mbf-governance.yaml');
     const anchorsPath = path.resolve(root, '.mbf', 'anchors.yaml');
 
+    let config: GovernanceConfig | undefined;
     spinner.start('Checking governance config...');
     if (!existsSync(configPath)) {
       spinner.fail('Governance config missing');
@@ -140,9 +142,8 @@ export const doctorCommand = new Command('doctor')
       });
       recommendations.push('Run `nsb init` to initialize your project');
     } else {
-      const config = parse(readFileSync(configPath, 'utf-8')) as GovernanceConfig;
-      const configResult = validateGovernanceConfig(config);
-      if (configResult.valid) {
+      config = readInstructionConfig(configPath).config;
+      if (config) {
         spinner.succeed('Governance config valid');
         results.push({
           name: 'Governance Config',
@@ -151,6 +152,7 @@ export const doctorCommand = new Command('doctor')
         });
       } else {
         spinner.fail('Governance config invalid');
+        process.exitCode = 1;
         results.push({
           name: 'Governance Config',
           status: 'fail',
@@ -191,15 +193,14 @@ export const doctorCommand = new Command('doctor')
       }
     }
 
-    if (existsSync(configPath)) {
-      const config = parse(readFileSync(configPath, 'utf-8')) as GovernanceConfig;
-      const tools =
-        config.tools?.truthstar === true ? configuredTools(config) : config.tools?.enabled ?? [];
+    if (config) {
+      const tools = configuredTools(config);
 
       spinner.start('Checking tool outputs...');
 
       const issue = truthStarIssue(root, config, tools);
       if (issue) {
+        spinner.fail('Tool output checks failed');
         results.push({ name: 'TruthStar', status: 'fail', message: issue });
         recommendations.push('Resolve the TruthStar issue before regenerating instructions.');
         process.exitCode = 1;
@@ -207,13 +208,12 @@ export const doctorCommand = new Command('doctor')
         const toolChecks = checkToolOutputs(root, tools);
         results.push(...toolChecks.results);
         recommendations.push(...toolChecks.recommendations);
+        spinner.succeed('Tool outputs checked');
       }
 
       const hookProfile =
         config.hooks?.profile ?? HOOK_PROFILE_BY_GOVERNANCE[config.governance.profile];
       results.push({ name: 'Hook Profile', status: 'pass', message: hookProfile });
-
-      spinner.succeed('Tool outputs checked');
     }
 
     const ledgerFile = path.resolve(root, '.mbf', 'ledger', 'runs.jsonl');

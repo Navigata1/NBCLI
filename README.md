@@ -111,7 +111,7 @@ If you maintain an entry file yourself, link to the page there and keep that too
 out of the generated set. Regeneration overwrites selected instruction files.
 
 The shared generator adds one advisory reference per output. It never copies,
-creates or edits the working agreement. The presence check rejects a missing,
+creates or edits `TRUTHSTAR.md`. The presence check rejects a missing,
 zero-byte, unreadable, hard-linked or symlinked page. In opted-in projects,
 `nsb doctor`, `nsb validate`, `nsb preview` and generation also flag edited or
 linked outputs. `nsb skill add` checks the skill destination even when it is
@@ -119,6 +119,14 @@ outside the enabled set and writes the same stamped skill as `nsb update`.
 Review page content separately. Its contents are outside the generated-file
 stamp and cannot grant tool access.
 To remove the reference, set `truthstar: false` and regenerate.
+
+**Migrating an existing skill.** Outside TruthStar, `nsb skill add` keeps its
+legacy unstamped format. NBCLI cannot distinguish an unstamped skill from
+handwritten instructions. Before opting in, review and move the old
+`.claude/skills/north-star-build/SKILL.md` to a safe backup outside the
+generated paths. Enable TruthStar, run `nsb skill add`, and compare the new
+stamped skill with your backup. To keep a handwritten skill, leave it in place,
+exclude `skill` from `tools.enabled`, and skip `nsb skill add`.
 
 ---
 

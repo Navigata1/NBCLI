@@ -5,17 +5,17 @@ import { parse } from 'yaml';
 import { getBuiltInAnchors } from '@nsb/anchors';
 import type { AnchorCollection, GovernanceConfig } from '@nsb/core';
 import { vetExitCode, vetSkill } from '@nsb/core';
-import { generateSkillMd } from '../generators/skill-md';
 import { getGenerator } from '../generators/registry';
 import { mergeAnchors } from '../utils/anchors';
-import { writeFileSafe } from '../utils/files';
 import { generateToolFiles } from '../utils/generate';
-import { configuredTools, guardTruthStar } from '../utils/truthstar';
+import { requireInstructionConfig } from '../utils/instruction-config';
+import { guardTruthStar } from '../utils/truthstar';
 import { log } from '../utils/logger';
 import { printMini } from '../utils/banner';
 import { colors, icons } from '../utils/theme';
 
-const SKILL_REL = getGenerator('skill')!.relPath;
+const SKILL = getGenerator('skill')!;
+const SKILL_REL = SKILL.relPath;
 
 export interface SkillCheck {
   name: string;
@@ -65,10 +65,15 @@ export function evaluateSkill(content: string): SkillEvaluation {
   return { score: Math.round((passed / checks.length) * 100), checks };
 }
 
-function loadConfigAndAnchors(root: string): { config: GovernanceConfig; anchors: AnchorCollection } | null {
+function loadConfigAndAnchors(root: string): { config: GovernanceConfig; anchors: AnchorCollection } | undefined {
   const configPath = path.resolve(root, '.mbf', 'mbf-governance.yaml');
-  if (!existsSync(configPath)) return null;
-  const config = parse(readFileSync(configPath, 'utf-8')) as GovernanceConfig;
+  if (!existsSync(configPath)) {
+    log.error('Missing .mbf/mbf-governance.yaml. Run `nsb init` first.');
+    process.exitCode = 1;
+    return;
+  }
+  const config = requireInstructionConfig(configPath);
+  if (!config) return;
   const builtIn = getBuiltInAnchors();
   const customPath = path.resolve(root, '.mbf', 'custom-anchors.yaml');
   let custom: AnchorCollection = {};
@@ -108,19 +113,11 @@ export const skillCommand = new Command('skill')
 
     if (action === 'add') {
       const loaded = loadConfigAndAnchors(root);
-      if (!loaded) {
-        log.error('Missing .mbf/mbf-governance.yaml. Run `nsb init` first.');
-        process.exitCode = 1;
-        return;
-      }
+      if (!loaded) return;
       const { config, anchors } = loaded;
-      // An explicit add also targets the skill when the configured tools omit it.
-      if (!guardTruthStar(root, config, ['skill'].concat(configuredTools(config)))) return;
-      if (config.tools?.truthstar === true) {
-        generateToolFiles(root, config, anchors, ['skill'], true);
-      } else {
-        writeFileSafe(skillPath, generateSkillMd(config, anchors), true);
-      }
+      const legacy = config.tools?.truthstar ? undefined : SKILL.render(config, anchors);
+      if (!guardTruthStar(root, config, ['skill'], legacy)) return;
+      generateToolFiles(root, config, anchors, ['skill'], true, legacy);
       log.success(`Generated ${path.relative(root, skillPath)}`);
       return;
     }

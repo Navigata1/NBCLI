@@ -71,6 +71,7 @@ export function generateToolFiles(
   anchors: AnchorCollection,
   tools: string[],
   force: boolean,
+  legacySkill?: string,
 ): GeneratedFile[] {
   const created: GeneratedFile[] = [];
   const written = new Set<string>();
@@ -80,7 +81,12 @@ export function generateToolFiles(
     // De-dupe shared targets (e.g. codex + grok both -> AGENTS.md): write once,
     // but still record every tool the file serves.
     if (!written.has(outPath)) {
-      writeFileSafe(outPath, stamp(generator.render(config, anchors)), force);
+      // Only standalone, opt-out `skill add` historically emitted an unstamped body.
+      const content =
+        generator.tool === 'skill' && !config.tools?.truthstar && legacySkill !== undefined
+          ? legacySkill
+          : stamp(generator.render(config, anchors));
+      writeFileSafe(outPath, content, force);
       written.add(outPath);
     }
     created.push({ tool: generator.tool, label: generator.label, path: outPath });

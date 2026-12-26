@@ -6,10 +6,12 @@ import { getBuiltInAnchors } from '@nsb/anchors';
 import { checkGeneratedFiles, generateToolFiles } from '../utils/generate';
 import { getPlannedWrites, setDryRun, writeFileSafe } from '../utils/files';
 import { buildReport, renderPreview } from '../utils/preview';
-import { configuredTools, guardTruthStar } from '../utils/truthstar';
+import { configuredTools } from '../generators/registry';
+import { requireInstructionConfig } from '../utils/instruction-config';
+import { guardTruthStar } from '../utils/truthstar';
 import { log } from '../utils/logger';
 import { mergeAnchors, formatMergeDiff } from '../utils/anchors';
-import type { AnchorCollection, GovernanceConfig } from '@nsb/core';
+import type { AnchorCollection } from '@nsb/core';
 
 const parseTools = (value?: string) =>
   value
@@ -36,7 +38,8 @@ export const updateCommand = new Command('update')
       return;
     }
 
-    const config = parse(readFileSync(configPath, 'utf-8')) as GovernanceConfig;
+    const config = requireInstructionConfig(configPath);
+    if (!config) return;
 
     const tools = parseTools(options.tools);
     const resolvedTools = tools.length ? tools : configuredTools(config);
@@ -79,15 +82,14 @@ export const updateCommand = new Command('update')
       console.log(formatMergeDiff(mergeResult));
 
       setDryRun(true);
-      writeFileSafe(anchorsPath, stringify(anchors), true);
+      if (resolvedTools.length) writeFileSafe(anchorsPath, stringify(anchors), true);
       generateToolFiles(root, config, anchors, resolvedTools, true);
       const planned = getPlannedWrites();
       setDryRun(false);
 
       const report = buildReport({ root, config, tools: resolvedTools, force: true, planned });
       renderPreview(report);
-      const optIn = config.tools?.truthstar;
-      if (optIn !== undefined && optIn !== false && report.verdict === 'blocked') process.exitCode = 1;
+      if (report.verdict === 'blocked') process.exitCode = 1;
       return;
     }
 

@@ -3,8 +3,10 @@ import path from 'path';
 import { existsSync, readFileSync } from 'fs';
 import { parse } from 'yaml';
 import ora from 'ora';
-import { validateAnchorCollection, validateGovernanceConfig, formatAjvErrors } from '@nsb/schema';
-import { configuredTools, truthStarIssue } from '../utils/truthstar.js';
+import { validateAnchorCollection, formatAjvErrors } from '@nsb/schema';
+import { configuredTools } from '../generators/registry.js';
+import { readInstructionConfig } from '../utils/instruction-config.js';
+import { truthStarIssue } from '../utils/truthstar.js';
 import { log } from '../utils/logger.js';
 import { printMini } from '../utils/banner.js';
 import { colors, icons } from '../utils/theme.js';
@@ -40,14 +42,13 @@ export const validateCommand = new Command('validate')
     const validationResults: { name: string; valid: boolean; errors: string[] }[] = [];
 
     spinner.start('Validating governance config...');
-    const config = parse(readFileSync(configPath, 'utf-8'));
-    const configResult = validateGovernanceConfig(config);
+    const { config, errors } = readInstructionConfig(configPath);
     validationResults.push({
       name: 'Governance Config',
-      valid: configResult.valid,
-      errors: configResult.valid ? [] : formatAjvErrors(configResult.errors),
+      valid: Boolean(config),
+      errors,
     });
-    if (configResult.valid) {
+    if (config) {
       spinner.succeed('Governance config is valid');
       const issue = truthStarIssue(root, config, configuredTools(config));
       if (issue) validationResults.push({ name: 'TruthStar', valid: false, errors: [issue] });

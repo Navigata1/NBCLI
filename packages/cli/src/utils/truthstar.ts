@@ -1,19 +1,17 @@
 import { accessSync, constants, lstatSync, readFileSync, type Stats } from 'fs';
 import path from 'path';
-import { DEFAULT_TOOLS, getGenerator, resolveOutPath } from '../generators/registry';
+import { configuredTools, getGenerator, resolveOutPath } from '../generators/registry';
 import { hasIntactStamp } from './generate';
 import { log } from './logger';
 import type { GovernanceConfig } from '@nsb/core';
 
-export const configuredTools = (config: GovernanceConfig) => config.tools?.enabled ?? DEFAULT_TOOLS;
+const isUnlinkedFile = (stat: Stats) => stat.isFile() && stat.nlink === 1;
 
-const isSingleFile = (stat: Stats) => stat.isFile() && stat.nlink === 1;
-
-function readablePage(root: string): boolean {
+function hasReadableUnlinkedPage(root: string): boolean {
   const page = path.join(root, 'TRUTHSTAR.md');
   try {
     const stat = lstatSync(page);
-    if (!isSingleFile(stat) || stat.size === 0) return false;
+    if (!isUnlinkedFile(stat) || stat.size === 0) return false;
     accessSync(page, constants.R_OK);
     return true;
   } catch {
@@ -30,21 +28,23 @@ export function truthStarIssue(
   const enabled = config.tools?.truthstar;
   if (enabled === undefined || enabled === false) return;
   if (enabled !== true) return 'tools.truthstar must be a boolean.';
-  const selected = config.tools?.enabled;
-  if ((selected !== undefined && (!Array.isArray(selected) || !selected.length)) || !tools.length)
+  if (!configuredTools(config).length || !tools.length)
     return 'TruthStar requires a nonempty tools.enabled list or the default tools.';
-  if (!readablePage(root))
+  if (!hasReadableUnlinkedPage(root))
     return 'TruthStar requires a nonempty, readable TRUTHSTAR.md file at the project root (no links).';
-  try {
-    return checkDestinations(root, tools);
-  } catch {
-    return 'Unable to verify the selected TruthStar output paths. Check file access.';
-  }
+  return checkDestinations(root, tools);
 }
 
 /** Stop actual writes and drift checks before touching any destination. */
-export function guardTruthStar(root: string, config: GovernanceConfig, tools: string[]): boolean {
-  const issue = truthStarIssue(root, config, tools);
+export function guardTruthStar(
+  root: string,
+  config: GovernanceConfig,
+  tools: string[],
+  legacySkill?: string,
+): boolean {
+  const issue =
+    truthStarIssue(root, config, tools) ??
+    (legacySkill === undefined ? undefined : checkDestinations(root, ['skill'], legacySkill));
   if (!issue) return true;
   log.error(issue);
   process.exitCode = 1;
@@ -52,7 +52,19 @@ export function guardTruthStar(root: string, config: GovernanceConfig, tools: st
 }
 
 // Opting in must not silently replace handwritten project instructions, even on update.
-function checkDestinations(root: string, tools: string[]): string | undefined {
+function checkDestinations(
+  root: string,
+  tools: string[],
+  legacySkill?: string,
+): string | undefined {
+  try {
+    return destinationIssue(root, tools, legacySkill);
+  } catch {
+    return 'Unable to verify the selected instruction paths. Check file access.';
+  }
+}
+
+function destinationIssue(root: string, tools: string[], legacySkill?: string): string | undefined {
   const outputs = new Set<string>();
   for (const tool of tools) {
     const generator = getGenerator(tool);
@@ -73,10 +85,12 @@ function checkDestinations(root: string, tools: string[]): string | undefined {
     }
     const stat = lstatSync(file, { throwIfNoEntry: false });
     if (!stat) continue;
-    if (!outputs.has(file)) {
-      if (!isSingleFile(stat)) return `Expected a regular, unlinked ${path.relative(root, file)}.`;
-    } else if (!isSingleFile(stat) || !hasIntactStamp(readFileSync(file, 'utf8'))) {
-      return `Preserve local instructions in ${path.relative(root, file)}. Reconcile them or exclude this output before opting in.`;
+    const relative = path.relative(root, file);
+    if (!isUnlinkedFile(stat)) return `Expected a regular, unlinked file at ${relative}.`;
+    if (!outputs.has(file)) continue;
+    const current = readFileSync(file, 'utf8');
+    if (current !== legacySkill && !hasIntactStamp(current)) {
+      return `Preserve local instructions in ${relative}. Move the edited or unstamped file to a safe backup and compare it with regenerated output before adopting it.`;
     }
   }
 }

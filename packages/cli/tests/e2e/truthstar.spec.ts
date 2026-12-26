@@ -49,7 +49,10 @@ describe.skipIf(!existsSync(cli))('optional project handoff', () => {
       failure = error as { status: number; stdout: string; stderr: string };
     }
     expect(failure?.status, args.join(' ')).toBe(1);
-    expect(`${failure?.stdout}\n${failure?.stderr}`, args.join(' ')).toMatch(reason);
+    const output = `${failure?.stdout}\n${failure?.stderr}`;
+    expect(output, args.join(' ')).toMatch(reason);
+    expect(output).not.toMatch(/\n\s+at /);
+    return output;
   };
 
   beforeEach(() => {
@@ -83,8 +86,55 @@ describe.skipIf(!existsSync(cli))('optional project handoff', () => {
     const settings = parse(readFileSync(configPath(), 'utf8'));
     settings.tools.enabled = [];
     writeFileSync(configPath(), stringify(settings));
-    for (const args of [...checks, ['skill', 'add']]) expectBlocked(args, /tools\.enabled/);
+    for (const args of [...checks, ['skill', 'add']]) {
+      const output = expectBlocked(args, /tools\.enabled/);
+      if (args[0] === 'doctor') expect(output).not.toContain('Tool outputs checked');
+      if (args[0] === 'preview') expect(output).not.toContain('AGENTS.md');
+    }
     expect(existsSync(skill())).toBe(false);
+  }, 30000);
+
+  it('reports an invalid selection without rendering default files or checking invalid config', () => {
+    writeFileSync(file('TRUTHSTAR.md'), 'Handoff');
+    run('init', '--yes', '--truthstar', '--tools', 'codex');
+    const settings = parse(readFileSync(configPath(), 'utf8'));
+    settings.tools.enabled = 42;
+    writeFileSync(configPath(), stringify(settings));
+    const doctor = expectBlocked(['doctor'], /Governance config invalid/);
+    expect(doctor).not.toMatch(/Tool outputs checked|TruthStar/);
+    for (const args of [['preview'], ['update', '--dry-run'], ['update'], ['skill', 'add']]) {
+      const output = expectBlocked(args, /BLOCKED|Invalid project policy/);
+      expect(output).not.toContain('AGENTS.md');
+    }
+    expect(existsSync(skill())).toBe(false);
+  }, 30000);
+
+  it('exits nonzero for blocked dry runs with the flag absent or disabled', () => {
+    run('init', '--yes', '--tools', 'codex');
+    const settings = parse(readFileSync(configPath(), 'utf8'));
+    settings.tools.enabled = [];
+    for (const truthstar of [undefined, false]) {
+      settings.tools.truthstar = truthstar;
+      writeFileSync(configPath(), stringify(settings));
+      for (const args of [['preview'], ['update', '--dry-run']]) {
+        const output = expectBlocked(args, /BLOCKED/);
+        expect(output).not.toMatch(/AGENTS\.md|CLAUDE\.md|SKILL\.md|anchors\.yaml/);
+      }
+    }
+  }, 30000);
+
+  it('restricts skill installation to its destination even with another edited tool', () => {
+    writeFileSync(file('TRUTHSTAR.md'), 'Handoff');
+    run('init', '--yes', '--truthstar');
+    const original = readFileSync(skill(), 'utf8');
+    const anchors = readFileSync(file('.mbf/anchors.yaml'), 'utf8');
+    writeFileSync(file('AGENTS.md'), 'Keep my changes');
+    rmSync(skill());
+    run('skill', 'add');
+    expect(readFileSync(skill(), 'utf8')).toBe(original);
+    expect(readFileSync(file('AGENTS.md'), 'utf8')).toBe('Keep my changes');
+    expect(readFileSync(file('.mbf/anchors.yaml'), 'utf8')).toBe(anchors);
+    expectBlocked(['doctor'], /Preserve local instructions/);
   }, 30000);
 
   it('only opts in explicitly and keeps the project page independent of drift checks', () => {
@@ -151,9 +201,23 @@ describe.skipIf(!existsSync(cli))('optional project handoff', () => {
     writeFileSync(configPath(), stringify(settings));
     run('skill', 'add');
     expect(readFileSync(skill(), 'utf8')).toBe(original);
+    writeFileSync(skill(), 'Local skill');
+    expectBlocked(['skill', 'add'], /Preserve local instructions/);
+    expect(readFileSync(skill(), 'utf8')).toBe('Local skill');
+    if (process.platform !== 'win32') {
+      rmSync(skill());
+      symlinkSync(file('AGENTS.md'), skill());
+      const before = readFileSync(file('AGENTS.md'), 'utf8');
+      expectBlocked(['skill', 'add'], /regular, unlinked file/);
+      expect(readFileSync(file('AGENTS.md'), 'utf8')).toBe(before);
+      rmSync(skill());
+    }
+    writeFileSync(skill(), original);
     settings.tools.truthstar = true;
     writeFileSync(configPath(), stringify(settings));
     writeFileSync(file('TRUTHSTAR.md'), 'Handoff');
+    expectBlocked(['skill', 'add'], /unstamped/);
+    expect(readFileSync(skill(), 'utf8')).toBe(original);
     writeFileSync(skill(), 'Local skill');
     run('update');
     run('validate');
@@ -178,10 +242,10 @@ describe.skipIf(!existsSync(cli))('optional project handoff', () => {
       rmSync(skill());
       symlinkSync(other, skill());
       for (const args of [...checks, ['skill', 'add']])
-        expectBlocked(args, /Preserve local instructions/);
+        expectBlocked(args, /regular, unlinked file/);
       rmSync(skill());
       linkSync(other, skill());
-      expectBlocked(['skill', 'add'], /Preserve local instructions/);
+      expectBlocked(['skill', 'add'], /regular, unlinked file/);
       rmSync(file('.claude'), { recursive: true });
       symlinkSync(dir, file('.claude'));
       for (const args of [...checks, ['skill', 'add']]) expectBlocked(args, /output directory/);
@@ -209,7 +273,7 @@ describe.skipIf(!existsSync(cli))('optional project handoff', () => {
     if (process.platform !== 'win32') {
       rmSync(entry);
       symlinkSync(page, entry);
-      expect(() => run('update')).toThrow(/Preserve/);
+      expect(() => run('update')).toThrow(/regular, unlinked file/);
       expect(() => run('preview')).toThrow();
       expect(readFileSync(page, 'utf8')).toBe('Handoff');
     }
