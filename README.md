@@ -120,24 +120,37 @@ prompt-injection stance, least privilege).
 
 ---
 
-## Enforcement (not just advice)
+## Local enforcement
 
-Governance is advisory until you install hooks — then it actually **blocks**:
+Run `nsb hooks install` from the project root to add Git pre-commit and Claude Code
+PreToolUse commands. The default follows the current policy and permits standalone
+fallback. To keep a **reviewed project revision**, obtain the `policyRevision` from
+a successful `nsb check <existing-file> --require-project-policy --json`, review the
+policy, and pass the accepted value explicitly.
 
 ```bash
-nsb hooks install      # git pre-commit + Claude Code PreToolUse
-nsb check --staged     # what the pre-commit hook runs
+nsb hooks install --policy-revision "$REV"
+nsb hooks status
 ```
 
-- **git pre-commit** → `nsb check --staged` blocks risky **commits** (exit 1).
-- **Claude Code PreToolUse** → `nsb check --hook` blocks an **agent's** Write/Edit/MultiEdit/
-  NotebookEdit to risky paths (exit 2; Bash-driven writes are out of scope; **fails closed** if
-  `nsb` is missing).
+The installer checks the revision before writing. A pinned command blocks missing,
+invalid, disabled or changed policy checks. Reinstall with a newly reviewed revision
+to rotate it. An unpinned install refuses to drop an existing pin. To remove managed
+commands, run `nsb hooks uninstall`. Keep any other hook entries. Inspect both files
+after an installation error. The two filesystem writes are separate.
 
-The block/warn/allow decision follows the hook profile: **strict** blocks any anchor, **standard**
-blocks security/high-risk, **minimal** warns only. This is what makes NBCLI an *enforcement* tool,
-not a prompt generator. Enforcement is local (your machine + agent harness) and requires
-`nsb hooks install`.
+- Git checks staged additions and modifications, including rename destinations, using
+  the project policy on disk. A refusal blocks the commit. Git does not prevent edits.
+- The PreToolUse command handles Write, Edit, MultiEdit, NotebookEdit and selected
+  Bash checks. It exits 2 to block. A zero exit leaves host permissions in effect.
+  It cannot detect every shell write. Check the [host contract](https://code.claude.com/docs/en/hooks)
+  and verify the command runs in your host before relying on it.
+
+Use a normal Git checkout with the default hooks directory and a trusted `nsb` on
+PATH. Outside Git only the editor command is installed. Use manual configuration
+for linked targets, shared worktrees or custom hook directories. Status shows
+configuration only. A pin binds policy inputs and profile, leaving the installed
+binary, proposed file bytes, host execution and human approval to be checked separately.
 
 ---
 
