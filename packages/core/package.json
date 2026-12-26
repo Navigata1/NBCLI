@@ -26,6 +26,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@nsb/schema": "workspace:*",
     "yaml": "^2.5.1"
   }
 }

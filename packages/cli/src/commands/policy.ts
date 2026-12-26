@@ -1,8 +1,8 @@
 import { Command } from 'commander';
 import path from 'path';
 import { writeFileSync } from 'fs';
-import { loadEffectivePolicy, toCedar, toRego } from '@nsb/core';
-import { getBuiltInAnchors } from '@nsb/anchors';
+import { toCedar, toRego } from '@nsb/core';
+import { loadCommandPolicy } from '../utils/command-policy';
 import { log } from '../utils/logger';
 import { printMini } from '../utils/banner';
 
@@ -22,7 +22,9 @@ policyCommand
   .option('--out <file>', 'write to a file (default stdout)')
   .action((options) => {
     const root = process.cwd();
-    const { anchors } = loadEffectivePolicy(root, { builtInAnchors: getBuiltInAnchors() });
+    const effective = loadCommandPolicy(root);
+    if (!effective) return;
+    const { anchors } = effective;
     const format = options.format === 'cedar' ? 'cedar' : 'rego';
     const policy = format === 'cedar' ? toCedar(anchors) : toRego(anchors);
 
