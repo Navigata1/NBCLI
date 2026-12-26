@@ -365,7 +365,15 @@ describe.skipIf(!existsSync(cli))('optional project handoff', () => {
       expect(body).not.toContain('Private fixture text');
     }
     expect(readFileSync(page, 'utf8')).toBe('Private fixture text');
+    const preview = JSON.parse(run('preview', '--json'));
+    expect(preview.policyRevision).toMatch(/^[a-f0-9]{64}$/);
     rmSync(page);
+    const refusal = expectBlocked(['preview', '--json'], /"verdict":\s*"blocked"/);
+    expect(JSON.parse(refusal)).toEqual({
+      schemaVersion: 1,
+      verdict: 'blocked',
+      policyRevision: null,
+    });
     for (const args of [...checks, ['skill', 'add']]) expectBlocked(args, /TRUTHSTAR\.md/);
     writeFileSync(page, '');
     expectBlocked(['skill', 'add'], /TRUTHSTAR\.md/);

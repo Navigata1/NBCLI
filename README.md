@@ -51,7 +51,7 @@ docker build -t nbcli . && docker run --rm -v "$PWD:/work" nbcli init --dry-run 
 |---|---|
 | `nsb` / `nsb home` | Dynamic home screen + project status |
 | `nsb init` | Scaffold `.mbf/` governance + generate instruction files. `--dry-run` previews with a ready/warning/blocked verdict. |
-| `nsb preview` | Read-only resolution: config, tools, MCP/auth, planned writes, verdict (no model run) |
+| `nsb preview` | Inspect the project and planned writes. Use `--json` for the verdict and policy revision. No model call. |
 | `nsb validate` | Validate `.mbf` config + anchors against the JSON Schema |
 | `nsb update` | Regenerate instruction files; merge custom anchors. `--dry-run` diff; `--check` drift guard. |
 | `nsb doctor` | Environment + config + hook-profile + run-ledger diagnostics |
@@ -118,6 +118,13 @@ linked outputs. `nsb skill add` checks the skill destination even when it is
 outside the enabled set and writes the same stamped skill as `nsb update`.
 Review page content separately. Its contents are outside the generated-file
 stamp and cannot grant tool access.
+
+**Starting a new conversation.** Hosts vary in how they load project files.
+Ask the reader to open its entry file first and follow its project handoff
+reference. For example, “Read AGENTS.md first and follow its project handoff
+reference within the existing permissions.” If the host lacks file access,
+provide the reviewed page directly with the current brief.
+
 To remove the reference, set `truthstar: false` and regenerate.
 
 **Migrating an existing skill.** Outside TruthStar, `nsb skill add` keeps its

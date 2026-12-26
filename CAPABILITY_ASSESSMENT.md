@@ -66,7 +66,7 @@ and successful `build`, `typecheck`, `lint` and `scan` tasks. It also covered li
 | Secret scan | ✅ | high-signal provider/key scanner (all tracked files clean), in CI |
 | Build / test / lint / typecheck green | ✅ | all gates; typecheck was previously broken and is now enforced |
 | Governance eval harness (`nsb eval`) | ✅ | labeled fixtures → accuracy / block precision / recall; bundled set scores 100% (unit-tested, per-fixture); exits nonzero on any false negative |
-| Machine-readable surface (`--json`) + `nsb stats` | ✅ | `--json` on check/eval/model-route/stats; exit-code contract (docs/EXIT_CODES.md); local-only stats (no network) |
+| Machine-readable surface (`--json`) + `nsb stats` | ✅ | `--json` on check/eval/model-route/preview/stats; exit-code contract (docs/EXIT_CODES.md); local-only stats (no network) |
 | Monolithic distributable | ✅ | `build:standalone` → single file, run from `/tmp` with no node_modules |
 | Reusable GitHub Action (`action.yml`) | ✅ artifact / 🟡 runtime | composite action runs `nsb check`/`nsb eval`; **install depends on npm publish** |
 | Docker image (`Dockerfile`) | ✅ | multi-stage → standalone monolith on `node:22-alpine`, `nsb` entrypoint; buildable (not pushed here) |
