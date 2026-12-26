@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "astro build --force && node scripts/verify-routes.mjs",
     "preview": "astro preview",
     "lint": "eslint ."
   },

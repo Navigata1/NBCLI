@@ -2,15 +2,59 @@
 title: CLI
 ---
 
-## Commands
+## Start without changing files
 
-- `nsb init` — initialize governance in a repo
-- `nsb validate` — validate config + anchors
-- `nsb update` — regenerate tool instructions
-- `nsb doctor` — environment and config diagnostics
+From the target project root, inspect the CLI you intend to run. These
+examples use an installed `nsb`. For a local build, substitute `node` and
+the absolute path to the built `packages/cli/dist/cli.js` for `nsb`.
 
-## Example
-
-```bash
-nsb init --profile professional --tools claude,cursor,codex
+```sh
+nsb --help
+nsb init --help
+nsb init --dry-run --yes --profile professional --tools claude,cursor,codex
 ```
+
+Review the proposed paths before writing. Keep instructions you maintain by
+hand out of the generated set. In a new checkout, after reviewing the plan,
+this example selects three tools.
+
+```sh
+nsb init --yes --profile professional --tools claude,cursor,codex
+nsb validate
+nsb doctor
+```
+
+Use [Configuration](/configuration/) to choose the outputs. Inspect the plan
+with `nsb update --dry-run` before running `nsb update` on existing files.
+An update can replace generated instructions.
+
+## Hand a decision to another reader
+
+A project can keep its own `TRUTHSTAR.md` at the root. Give the reader one
+question and the source for that question. To continue in a fresh chat,
+carry over the claim and revision, the evidence, the decision or hold, and
+who checks what next. Ask the new reader to test the claim against current
+inputs. A previous answer cannot authorize an action.
+
+If `nsb init --help` lists `--truthstar`, a new project with an existing,
+reviewed page can opt in with `nsb init --yes --truthstar`. The generator
+links to the page. It does not create or review it. Ask the reader to open
+the relevant entry file and follow its project reference. For a CLI without
+that option, supply the page directly. Neither approach requires a specific model.
+
+## Check an action
+
+```sh
+nsb check README.md --json
+nsb hooks status
+```
+
+Read the verdict and reasons. A zero exit can include a warning.
+Configuration on disk cannot prove that a host ran a check.
+
+Check local help before using optional policy features. When `nsb --help`
+lists `preview`, `nsb preview --json` can describe the project policy.
+Stop on a blocked result. When `nsb check --help` lists `--policy-revision`,
+compare against a previously reviewed revision. Do not automatically trust
+the current value. Hook installation is a separate change. Verify supported
+options with `nsb hooks --help` and test the installed command in its host.
