@@ -2,8 +2,23 @@ import { Command } from 'commander';
 import path from 'path';
 import { readFileSync } from 'fs';
 import { execFileSync } from 'child_process';
-import type { AnchorMatchTarget, EnforcementVerdict, HookProfile } from '@nsb/core';
-import { appendEntry, evaluateChange, loadEffectivePolicy, matchAnchors } from '@nsb/core';
+import type {
+  AnchorMatchTarget,
+  CheckErrorCode,
+  EffectivePolicy,
+  EnforcementVerdict,
+  HookProfile,
+} from '@nsb/core';
+import {
+  appendEntry,
+  blockedCheck,
+  evaluateChange,
+  isChangeTarget,
+  loadEffectivePolicy,
+  matchAnchors,
+  PolicyLoadError,
+  resolveEffectiveProfile,
+} from '@nsb/core';
 import { getBuiltInAnchors } from '@nsb/anchors';
 import { log } from '../utils/logger';
 import { emitJson } from '../utils/output';
@@ -24,29 +39,23 @@ const safeRead = (file: string): string | undefined => {
 };
 
 function stagedTargets(root: string): CheckTarget[] {
-  let names: string;
-  try {
-    names = execFileSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACM'], {
+  const names = execFileSync(
+    'git',
+    ['diff', '--cached', '--name-only', '-z', '--diff-filter=ACM'],
+    {
       cwd: root,
       encoding: 'utf-8',
-    });
-  } catch {
-    return [];
-  }
+    },
+  );
   return names
-    .split('\n')
+    .split('\0')
     .filter(Boolean)
     .map((rel) => {
-      let content: string | undefined;
-      try {
-        content = execFileSync('git', ['show', `:${rel}`], {
-          cwd: root,
-          encoding: 'utf-8',
-          maxBuffer: 16 * 1024 * 1024,
-        });
-      } catch {
-        content = safeRead(path.resolve(root, rel));
-      }
+      const content = execFileSync('git', ['show', `:${rel}`], {
+        cwd: root,
+        encoding: 'utf-8',
+        maxBuffer: 16 * 1024 * 1024,
+      });
       return { path: rel, content, kind: 'file' };
     });
 }
@@ -135,7 +144,12 @@ export function extractShellMutationPaths(command: string): string[] {
   const addPath = (raw?: string) => {
     if (!raw) return;
     const cleaned = unquoteToken(raw);
-    if (!cleaned || cleaned === '--' || cleaned.startsWith('-') || isIgnorableRedirectTarget(cleaned)) {
+    if (
+      !cleaned ||
+      cleaned === '--' ||
+      cleaned.startsWith('-') ||
+      isIgnorableRedirectTarget(cleaned)
+    ) {
       return;
     }
     paths.add(cleaned);
@@ -150,7 +164,10 @@ export function extractShellMutationPaths(command: string): string[] {
     }
 
     // 2. Strip inline redirections before parsing command positional arguments
-    const cleanedSegment = segment.replace(/(?:^|\s)(?:[0-9]&?|&)?>>?\|?\s*(?:"[^"]+"|'[^']+'|[^\s;|&<>]+)/g, ' ');
+    const cleanedSegment = segment.replace(
+      /(?:^|\s)(?:[0-9]&?|&)?>>?\|?\s*(?:"[^"]+"|'[^']+'|[^\s;|&<>]+)/g,
+      ' ',
+    );
     const tokens = tokenizeShellSegment(cleanedSegment);
     if (tokens.length === 0) continue;
 
@@ -158,7 +175,12 @@ export function extractShellMutationPaths(command: string): string[] {
     let idx = 0;
     while (idx < tokens.length) {
       const tok = unquoteToken(tokens[idx]);
-      if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tok) || tok === 'sudo' || tok === 'env' || tok === 'command') {
+      if (
+        /^[A-Za-z_][A-Za-z0-9_]*=/.test(tok) ||
+        tok === 'sudo' ||
+        tok === 'env' ||
+        tok === 'command'
+      ) {
         idx += 1;
         if (tok === 'sudo' && idx < tokens.length && tokens[idx].startsWith('-')) {
           idx += 1;
@@ -277,7 +299,10 @@ export function extractShellMutationPaths(command: string): string[] {
     } else if (cmd === 'truncate') {
       for (let i = 0; i < args.length; i += 1) {
         const a = args[i];
-        if ((a === '-s' || a === '--size' || a === '-r' || a === '--reference') && i + 1 < args.length) {
+        if (
+          (a === '-s' || a === '--size' || a === '-r' || a === '--reference') &&
+          i + 1 < args.length
+        ) {
           i += 1;
           continue;
         }
@@ -324,13 +349,17 @@ export function parseHookPayload(raw: string): HookParse {
     return { targets: [], parseFailed: true };
   }
 
+  const invalid = { targets: [], parseFailed: true };
   const toolName = typeof input.tool_name === 'string' ? input.tool_name : undefined;
-  const ti = input.tool_input ?? {};
+  if (input.tool_name !== undefined && !toolName?.trim()) return invalid;
+  const ti = input.tool_input;
+  if (!ti || typeof ti !== 'object' || Array.isArray(ti)) return invalid;
 
   // Bash tool call: inspect the command itself (surface: bash_or_exec) AND any shell redirection /
   // file-mutation target paths (surface: control_plane / any_file).
-  const isBash = toolName?.toLowerCase() === 'bash' || typeof ti.command === 'string';
-  if (isBash && typeof ti.command === 'string') {
+  if (toolName?.toLowerCase() === 'bash' || ti.command !== undefined) {
+    if (toolName && toolName.toLowerCase() !== 'bash') return invalid;
+    if (typeof ti.command !== 'string' || !ti.command.trim()) return invalid;
     const command = ti.command;
     const targets: CheckTarget[] = [{ path: '<bash>', content: command, kind: 'bash' }];
     for (const mutatedPath of extractShellMutationPaths(command)) {
@@ -339,19 +368,28 @@ export function parseHookPayload(raw: string): HookParse {
     return { targets, parseFailed: false, toolName: toolName ?? 'Bash' };
   }
 
-  const file = (ti.file_path ?? ti.path ?? ti.notebook_path) as string | undefined;
+  const file = ti.file_path ?? ti.path ?? ti.notebook_path;
+  if (typeof file !== 'string' || !file.trim()) return invalid;
   const parts: string[] = [];
   for (const key of ['content', 'new_string', 'new_str', 'new_source'] as const) {
-    if (typeof ti[key] === 'string') parts.push(ti[key] as string);
+    const value = ti[key];
+    if (value === undefined) continue;
+    if (typeof value !== 'string') return invalid;
+    parts.push(value);
   }
-  if (Array.isArray(ti.edits)) {
+  if (ti.edits !== undefined) {
+    if (!Array.isArray(ti.edits) || !ti.edits.length) return invalid;
     for (const edit of ti.edits as Array<Record<string, unknown>>) {
       const value = edit?.new_string ?? edit?.new_source ?? edit?.content;
-      if (typeof value === 'string') parts.push(value);
+      if (typeof value !== 'string') return invalid;
+      parts.push(value);
     }
   }
+  if (!parts.length && ['write', 'edit', 'multiedit'].includes(toolName?.toLowerCase() ?? '')) {
+    return invalid;
+  }
   return {
-    targets: file ? [{ path: file, content: parts.join('\n'), kind: 'file' }] : [],
+    targets: [{ path: file, content: parts.join('\n'), kind: 'file' }],
     parseFailed: false,
     toolName,
   };
@@ -392,18 +430,44 @@ const VERDICT_BADGE: Record<EnforcementVerdict, string> = {
 };
 
 export const checkCommand = new Command('check')
-  .description('Enforce risk anchors over files / staged changes / hook payloads (exit nonzero to block)')
+  .description(
+    'Enforce risk anchors over files / staged changes / hook payloads (exit nonzero to block)',
+  )
   .argument('[paths...]', 'files to check')
   .option('--staged', 'check git staged files', false)
-  .option('--hook', 'read a Claude Code PreToolUse JSON from stdin (exit 2 = block the tool call)', false)
+  .option(
+    '--hook',
+    'read a Claude Code PreToolUse JSON from stdin (exit 2 = block the tool call)',
+    false,
+  )
   .option('-p, --profile <profile>', 'minimal | standard | strict (override the project profile)')
+  .option(
+    '--require-project-policy',
+    'require a valid workspace policy instead of standalone checks',
+  )
+  .option('--policy-revision <sha256>', 'require this exact project policy revision and profile')
   .option('--warn-only', 'report but never block (exit 0)', false)
   .option('--json', 'emit machine-readable JSON (no banner)', false)
   .action((paths: string[], options) => {
     const root = process.cwd();
+    const required = options.requireProjectPolicy || options.policyRevision !== undefined;
+    const fail = (
+      error: CheckErrorCode,
+      profile = resolveEffectiveProfile(undefined, options.profile),
+    ) => {
+      if (options.hook) {
+        process.stderr.write(`NBCLI governance: ${error} — cannot verify this tool call.\n`);
+      } else if (options.json) {
+        emitJson(blockedCheck(error, profile));
+      } else {
+        log.error(`Check failed: ${error}. Check the target and project policy.`);
+      }
+      if (!options.warnOnly) process.exitCode = options.hook ? 2 : 1;
+    };
     // Env-var hook disabling: deliberate escape hatch for the hook path only (PreToolUse).
     // Manual `nsb check <paths>` is unaffected. Every bypass is recorded in `.mbf/ledger/runs.jsonl`.
     if (options.hook && process.env.NSB_DISABLE_HOOKS === '1') {
+      if (required) return fail('hook_disabled');
       logHookBypass(root, 'NSB_DISABLE_HOOKS=1 bypassed PreToolUse hook enforcement', {
         env: 'NSB_DISABLE_HOOKS=1',
         mode: 'hook',
@@ -414,34 +478,59 @@ export const checkCommand = new Command('check')
       process.exit(0);
     }
 
-    const policy = loadEffectivePolicy(root, {
-      builtInAnchors: getBuiltInAnchors(),
-      profileOverride: options.profile,
-    });
+    let policy: EffectivePolicy;
+    try {
+      policy = loadEffectivePolicy(root, {
+        builtInAnchors: getBuiltInAnchors(),
+        profileOverride: options.profile,
+        requireProjectPolicy: options.requireProjectPolicy,
+        expectedPolicyRevision: options.policyRevision,
+      });
+    } catch (error) {
+      return fail(error instanceof PolicyLoadError ? error.code : 'invalid_policy');
+    }
     const profile = policy.profile;
     const anchors = policy.anchors;
     const disabledSet = new Set(policy.disabledHooks.map((d) => d.toLowerCase()));
 
     if (options.hook && (disabledSet.has('pre-tool-use') || disabledSet.has('pretooluse'))) {
-      logHookBypass(root, 'hooks.disabled bypassed PreToolUse hook', { mode: 'hook', disabledHooks: policy.disabledHooks });
+      if (required) return fail('hook_disabled', profile);
+      logHookBypass(root, 'hooks.disabled bypassed PreToolUse hook', {
+        mode: 'hook',
+        disabledHooks: policy.disabledHooks,
+      });
       return;
     }
     if (options.staged && (disabledSet.has('pre-commit') || disabledSet.has('precommit'))) {
-      logHookBypass(root, 'hooks.disabled bypassed pre-commit hook', { mode: 'staged', disabledHooks: policy.disabledHooks });
+      if (required) return fail('hook_disabled', profile);
+      logHookBypass(root, 'hooks.disabled bypassed pre-commit hook', {
+        mode: 'staged',
+        disabledHooks: policy.disabledHooks,
+      });
       return;
     }
 
     let targets: CheckTarget[];
-    let parseFailed = false;
     if (options.hook) {
       const parsed = hookTargets();
       targets = parsed.targets;
-      parseFailed = parsed.parseFailed;
+      if (parsed.parseFailed) {
+        if (profile === 'minimal' && !required) return;
+        return fail('invalid_targets', profile);
+      }
     } else if (options.staged) {
-      targets = stagedTargets(root);
+      try {
+        targets = stagedTargets(root);
+      } catch {
+        return fail('invalid_targets', profile);
+      }
     } else {
       targets = pathTargets(paths ?? [], root);
+      if (!targets.length || (required && targets.some((target) => target.content === undefined))) {
+        return fail('invalid_targets', profile);
+      }
     }
+    if (!targets.every(isChangeTarget)) return fail('invalid_targets', profile);
 
     const matches = matchAnchors(anchors, targets);
     const result = evaluateChange(matches, profile, {
@@ -452,13 +541,6 @@ export const checkCommand = new Command('check')
 
     // Claude Code PreToolUse contract: exit 2 blocks the tool call (stderr shown to the model).
     if (options.hook) {
-      // Fail CLOSED: an empty or unparsable payload under a blocking profile is treated as block-worthy.
-      if (parseFailed && profile !== 'minimal' && !options.warnOnly) {
-        process.stderr.write(
-          'NBCLI governance: empty or unparsable PreToolUse payload — failing closed (blocking). Use the minimal hook profile to allow.\n',
-        );
-        process.exit(2);
-      }
       if (result.verdict === 'block' && !options.warnOnly) {
         process.stderr.write(
           `NBCLI governance (${profile}) BLOCKED this tool call:\n${result.reasons
@@ -473,6 +555,7 @@ export const checkCommand = new Command('check')
     if (options.json) {
       emitJson({
         profile,
+        policyRevision: policy.policyRevision,
         verdict: result.verdict,
         totalAdjustment: result.totalAdjustment,
         enforceAdjustment: result.enforceAdjustment,
@@ -492,7 +575,9 @@ export const checkCommand = new Command('check')
     result.reasons.forEach((reason) => console.log(`  ${icons.arrow} ${reason}`));
     log.blank();
     if (result.verdict === 'block' && !options.warnOnly) {
-      log.error('Blocked: request explicit human approval or adjust the change (or run with --warn-only).');
+      log.error(
+        'Blocked: request explicit human approval or adjust the change (or run with --warn-only).',
+      );
       process.exitCode = 1;
     } else if (result.verdict === 'block') {
       log.warn('Would block (suppressed by --warn-only).');
