@@ -4,7 +4,7 @@ import path from 'path';
 import type { AnchorCollection, GovernanceConfig } from '@nsb/core';
 import { resolveHookProfile } from '../generators/instruction-base';
 import { generateToolFiles } from './generate';
-import { getPlannedWrites, setDryRun, type PlannedWrite } from './files';
+import { capturePlannedWrites, type PlannedWrite } from './files';
 import { formatBudgets, formatPermissions, formatThresholds } from './format';
 import { colors, icons } from './theme';
 import { log } from './logger';
@@ -88,7 +88,9 @@ export function buildReport(opts: {
     blockers.push('No tools selected — nothing would be generated.');
   }
   if (collisions.length > 0) {
-    notes.push(`${collisions.length} target file(s) already exist; re-run with --force to overwrite.`);
+    notes.push(
+      `${collisions.length} target file(s) already exist; re-run with --force to overwrite.`,
+    );
   }
   if (
     config.budgets &&
@@ -99,8 +101,7 @@ export function buildReport(opts: {
     notes.push('Budgets block present but no caps set.');
   }
 
-  const verdict: Verdict =
-    blockers.length > 0 ? 'blocked' : notes.length > 0 ? 'warning' : 'ready';
+  const verdict: Verdict = blockers.length > 0 ? 'blocked' : notes.length > 0 ? 'warning' : 'ready';
 
   return {
     verdict,
@@ -124,8 +125,7 @@ export function buildReport(opts: {
 }
 
 /**
- * Convenience: compute planned writes for the selected tool files (via global
- * dry-run) and build a report. Used by `nsb preview` and `nsb update --dry-run`.
+ * Render every selected tool in a dry run. Partial output cannot support a ready verdict.
  */
 export function gatherPreview(opts: {
   root: string;
@@ -139,14 +139,12 @@ export function gatherPreview(opts: {
     return buildReport({ ...opts, tools: [], planned: [] });
   }
   const { root, config, anchors, tools, force } = opts;
-  setDryRun(true);
-  try {
-    generateToolFiles(root, config, anchors, tools, force);
-  } catch {
-    // dry-run never throws on collisions; ignore renderer hiccups.
-  }
-  const planned = getPlannedWrites();
-  setDryRun(false);
+  const planned = capturePlannedWrites(() => {
+    const rendered = generateToolFiles(root, config, anchors, tools, force);
+    if (tools.some((tool) => !rendered.some((file) => file.tool === tool))) {
+      throw new Error('Missing instruction generator');
+    }
+  });
   return buildReport({ root, config, tools, force, planned });
 }
 

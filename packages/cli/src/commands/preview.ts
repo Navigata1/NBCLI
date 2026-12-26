@@ -1,12 +1,9 @@
 import { Command } from 'commander';
-import path from 'path';
-import { existsSync, readFileSync } from 'fs';
-import { parse } from 'yaml';
-import type { AnchorCollection, GovernanceConfig } from '@nsb/core';
+import { loadEffectivePolicy, PolicyLoadError } from '@nsb/core';
 import { getBuiltInAnchors } from '@nsb/anchors';
 import { DEFAULT_TOOLS } from '../generators/registry';
-import { mergeAnchors } from '../utils/anchors';
-import { gatherPreview, renderPreview } from '../utils/preview';
+import { gatherPreview, renderPreview, type Verdict } from '../utils/preview';
+import { emitJson } from '../utils/output';
 import { log } from '../utils/logger';
 import { printMini } from '../utils/banner';
 
@@ -17,35 +14,43 @@ import { printMini } from '../utils/banner';
  */
 export const previewCommand = new Command('preview')
   .description('Preview resolved config, tools, MCP/auth, and planned writes (no model run)')
-  .action(() => {
-    printMini();
-    const root = process.cwd();
-    const configPath = path.resolve(root, '.mbf', 'mbf-governance.yaml');
-    const customAnchorsPath = path.resolve(root, '.mbf', 'custom-anchors.yaml');
-
-    if (!existsSync(configPath)) {
-      log.error('Missing .mbf/mbf-governance.yaml. Run `nsb init` first (or `nsb init --dry-run`).');
-      process.exitCode = 1;
-      return;
-    }
-
-    const config = parse(readFileSync(configPath, 'utf-8')) as GovernanceConfig;
-    const builtIn = getBuiltInAnchors();
-
-    let custom: AnchorCollection = {};
-    if (existsSync(customAnchorsPath)) {
-      try {
-        const parsed = parse(readFileSync(customAnchorsPath, 'utf-8'));
-        if (parsed && typeof parsed === 'object') custom = parsed as AnchorCollection;
-      } catch {
-        log.warn('Could not parse custom-anchors.yaml; previewing built-in anchors only.');
+  .option('--json', 'emit only the verdict and project policy revision', false)
+  .action((options) => {
+    if (!options.json) printMini();
+    let verdict: Verdict = 'blocked';
+    let policyRevision: string | null = null;
+    try {
+      const root = process.cwd();
+      const policy = loadEffectivePolicy(root, {
+        builtInAnchors: getBuiltInAnchors(),
+        requireProjectPolicy: true,
+      });
+      if (!policy.config || !policy.policyRevision) throw new PolicyLoadError('unavailable_policy');
+      const report = gatherPreview({
+        root,
+        config: policy.config,
+        anchors: policy.instructionAnchors,
+        tools: policy.config.tools?.enabled ?? DEFAULT_TOOLS,
+        force: true,
+      });
+      if (!options.json) renderPreview(report);
+      verdict = report.verdict;
+      if (verdict !== 'blocked') policyRevision = policy.policyRevision;
+    } catch (error) {
+      if (!options.json) {
+        if (error instanceof PolicyLoadError) {
+          log.error(
+            error.code === 'unavailable_policy'
+              ? 'Missing or unreadable project policy. Check .mbf/mbf-governance.yaml and custom-anchors.yaml.'
+              : 'Invalid project policy. Check .mbf/mbf-governance.yaml and custom-anchors.yaml.',
+          );
+        } else {
+          log.error(
+            'Could not render every selected tool. Check tools.enabled and the instruction generators.',
+          );
+        }
       }
     }
-
-    const anchors = mergeAnchors(builtIn, custom).merged;
-    const tools = config.tools?.enabled?.length ? config.tools.enabled : DEFAULT_TOOLS;
-
-    const report = gatherPreview({ root, config, anchors, tools, force: true });
-    renderPreview(report);
-    if (report.verdict === 'blocked') process.exitCode = 1;
+    if (options.json) emitJson({ schemaVersion: 1, verdict, policyRevision });
+    if (verdict === 'blocked') process.exitCode = 1;
   });
