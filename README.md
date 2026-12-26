@@ -51,7 +51,7 @@ docker build -t nbcli . && docker run --rm -v "$PWD:/work" nbcli init --dry-run 
 |---|---|
 | `nsb` / `nsb home` | Dynamic home screen + project status |
 | `nsb init` | Scaffold `.mbf/` governance + generate instruction files. `--dry-run` previews with a ready/warning/blocked verdict. |
-| `nsb preview` | Read-only resolution: config, tools, MCP/auth, planned writes, verdict (no model run) |
+| `nsb preview` | Inspect the project and planned writes. Use `--json` for the verdict and policy revision. No model call. |
 | `nsb validate` | Validate `.mbf` config + anchors against the JSON Schema |
 | `nsb update` | Regenerate instruction files; merge custom anchors. `--dry-run` diff; `--check` drift guard. |
 | `nsb doctor` | Environment + config + hook-profile + run-ledger diagnostics |
@@ -93,11 +93,51 @@ nsb budget record --usd 0.50 --tokens 1500 && nsb budget verify
 CLAUDE.md                      # Claude Code instructions
 AGENTS.md                      # Codex instructions
 .cursor/rules/mbf.mdc          # Cursor rules
-.claude/skills/north-star/SKILL.md   # Claude skill (same source of truth)
+.claude/skills/north-star-build/SKILL.md   # Claude skill (same source of truth)
 ```
 
 All instruction files are rendered from one `buildInstructionBody()` — change governance once,
 regenerate everywhere with `nsb update`.
+
+### Optional project handoff
+
+If you use TruthStar, review your own `TRUTHSTAR.md` at the project root first.
+For a new project, run `nsb init --yes --truthstar`. For an existing NBCLI
+project, set `truthstar: true` inside the existing `tools` mapping in
+`.mbf/mbf-governance.yaml`. Keep your enabled tools or omit `tools.enabled` to use
+the defaults. Preview with `nsb update --dry-run`, then run `nsb update` and
+`nsb update --check` for NBCLI-managed files.
+If you maintain an entry file yourself, link to the page there and keep that tool
+out of the generated set. Regeneration overwrites selected instruction files.
+
+The shared generator adds one advisory reference per output. It never copies,
+creates or edits `TRUTHSTAR.md`. The presence check rejects a missing,
+zero-byte, unreadable, hard-linked or symlinked page. In opted-in projects,
+`nsb doctor`, `nsb validate`, `nsb preview` and generation also flag edited or
+linked outputs. `nsb skill add` checks the skill destination even when it is
+outside the enabled set and writes the same stamped skill as `nsb update`.
+Review page content separately. Its contents are outside the generated-file
+stamp and cannot grant tool access.
+
+**Starting a new conversation.** Hosts vary in how they load project files.
+Ask the reader to open its entry file first and follow its project handoff
+reference. For example, “Read AGENTS.md first and follow its project handoff
+reference within the existing permissions.” If the host lacks file access,
+provide the reviewed page directly with the current brief.
+
+To remove the reference, set `truthstar: false` and regenerate.
+
+**Migrating an existing skill.** Outside TruthStar, `nsb skill add` keeps its
+legacy unstamped format. Regenerating after config or anchor changes still
+works. If an unstamped file with NBCLI’s original header differs from the new
+render, NBCLI saves a private sibling copy named `.SKILL.md.<uuid>.bak` before
+replacing it. Review this copy for edits and private content before sharing
+the directory. A different header, a damaged stamp or a linked file blocks
+replacement. Before opting in, review and move the old
+`.claude/skills/north-star-build/SKILL.md` to a safe backup outside the
+generated paths. Enable TruthStar, run `nsb skill add`, and compare the new
+stamped skill with your backup. To keep a handwritten skill, leave it in place,
+exclude `skill` from `tools.enabled`, and skip `nsb skill add`.
 
 ---
 
@@ -120,24 +160,40 @@ prompt-injection stance, least privilege).
 
 ---
 
-## Enforcement (not just advice)
+## Local enforcement
 
-Governance is advisory until you install hooks — then it actually **blocks**:
+Run `nsb hooks install` from the project root to add Git pre-commit and Claude Code
+PreToolUse commands. The default follows the current policy and permits standalone
+fallback. To keep a **reviewed project revision**, obtain the `policyRevision` from
+a successful `nsb check <existing-file> --require-project-policy --json`, review the
+policy, and pass the accepted value explicitly.
 
 ```bash
-nsb hooks install      # git pre-commit + Claude Code PreToolUse
-nsb check --staged     # what the pre-commit hook runs
+nsb hooks install --policy-revision "$REV"
+nsb hooks status
 ```
 
-- **git pre-commit** → `nsb check --staged` blocks risky **commits** (exit 1).
-- **Claude Code PreToolUse** → `nsb check --hook` blocks an **agent's** Write/Edit/MultiEdit/
-  NotebookEdit to risky paths (exit 2; Bash-driven writes are out of scope; **fails closed** if
-  `nsb` is missing).
+The installer checks the revision before writing. A pinned command blocks missing,
+invalid, disabled or changed policy checks. Reinstall with a newly reviewed revision
+to rotate it. An unpinned install refuses to drop an existing pin. To remove managed
+commands, run `nsb hooks uninstall`. Other entries remain in place. Inspect both files
+after an installation error. The two filesystem writes are separate.
 
-The block/warn/allow decision follows the hook profile: **strict** blocks any anchor, **standard**
-blocks security/high-risk, **minimal** warns only. This is what makes NBCLI an *enforcement* tool,
-not a prompt generator. Enforcement is local (your machine + agent harness) and requires
-`nsb hooks install`.
+- Git checks staged additions and modifications, including rename destinations, using
+  the project policy on disk. A refusal blocks the commit. Git does not prevent edits.
+- The PreToolUse command handles Write, Edit, MultiEdit, NotebookEdit and selected
+  Bash checks including file redirections and recognized destinations of `tee`, `cp`
+  and `mv`. It exits 2 to block. A zero exit leaves host permissions in effect.
+  It cannot detect every shell write. Check the [host contract](https://code.claude.com/docs/en/hooks)
+  and verify the command runs in your host before relying on it.
+
+Use a normal Git checkout with the default hooks directory and a trusted `nsb` on
+PATH. Outside Git only the editor command is installed. Use manual configuration
+for linked targets, shared worktrees or custom hook directories. Status labels
+managed commands as pinned or standalone. It does not validate the current policy.
+See the [hook setup exit codes](docs/EXIT_CODES.md#hook-setup).
+A pin binds policy inputs and profile, leaving the installed binary, proposed
+file bytes, host execution and human approval to be checked separately.
 
 ---
 

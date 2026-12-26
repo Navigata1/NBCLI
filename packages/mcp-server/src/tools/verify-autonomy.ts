@@ -38,6 +38,7 @@ const DEFAULT_THRESHOLDS: ConfidenceThresholds = {
   uncertain: 0,
 };
 
+/** Throws PolicyLoadError when workspace defaults cannot be resolved. Transports must refuse the request. */
 export const verifyAutonomy = (
   score: number,
   thresholds?: ConfidenceThresholds,

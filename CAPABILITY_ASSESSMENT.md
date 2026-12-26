@@ -7,9 +7,9 @@ tested**, what is **ADVISORY** (declared/rendered but honored only by a cooperat
 what is **DEFERRED** (a scaffold or not built). If it's not listed REAL, don't rely on it as
 enforced.
 
-Verification baseline: **280 tests** green (core 82, schema 17, cli 168, mcp-server 13); `build`,
-`typecheck`, `lint`, and `scan` green; the MCP server proven via a live JSON-RPC `initialize` +
-`tools/list`; the standalone monolith run from `/tmp` with no `node_modules`.
+The original baseline recorded **280 passing tests** (core 82, schema 17, CLI 168, mcp-server 13)
+and successful `build`, `typecheck`, `lint` and `scan` tasks. It also covered live JSON-RPC
+`initialize` and `tools/list` calls and a standalone run without `node_modules`.
 
 ## Legend
 - ✅ **REAL** — implemented and covered by a test or a reproduced live check.
@@ -19,10 +19,11 @@ Verification baseline: **280 tests** green (core 82, schema 17, cli 168, mcp-ser
 ## BATCH 1 — CLI modernization
 | Capability | Status | Notes |
 |---|---|---|
-| Global `--dry-run` readiness preview (ready/warning/blocked) | ✅ | `nsb init --dry-run`, `nsb preview`; unit-tested verdict logic; no writes, no model run |
+| Global `--dry-run` readiness preview (ready/warning/blocked) | ✅ | `nsb init --dry-run`, `nsb preview` and `nsb preview --json` (verdict and project policy revision), tested without writes or model calls |
 | Portable one-source-of-truth → **11 adapters** (Claude/Cursor/Codex/Grok/SKILL/Windsurf/Cline/Gemini/Copilot/Aider/Junie) | ✅ | generator registry + `nsb adapters --detect`; e2e + unit tests |
+| Optional TruthStar handoff (`--truthstar`, `tools.truthstar`) | ✅ REAL checks / 🟡 ADVISORY pointer | The CLI checks the root page, links and edits before generating instructions, including `skill add`. Hosts choose whether to follow the pointer. It grants no permissions. |
 | Hook profiles `minimal\|standard\|strict` (drive enforcement) | ✅ | select the block/warn verdict in `nsb check` + hooks; rendered into instructions; decision unit-tested |
-| **Enforced governance** (git pre-commit + Claude PreToolUse hooks) | ✅ | `nsb hooks install` + `nsb check` deterministically **block** risky changes (exit 1 / exit 2); only `enforce`-flagged anchors block (precision-tested: `/auth/` ≠ `author/`); covers Write/Edit/MultiEdit/NotebookEdit (Bash writes out of scope); **fails closed** if `nsb` missing or payload unparsable. Local scope (machine + agent harness) |
+| Local hook checks | ✅ REAL commands / 🟡 HOST dependent | `nsb hooks install` adds Git pre-commit and Claude PreToolUse commands. `--policy-revision` pins a reviewed project policy. Real Git commits and the generated shell command are tested. The host must invoke the commands. Selected Bash writes are recognized. Other shell writes can be missed. See [scope](SECURITY.md#enforcement-git--agent-hooks). |
 | `model-route` (Opus 4.8 orchestration, cheap subtasks, fast/effort) | ✅ (recommender) | deterministic + unit-tested; **recommends**, does not execute models |
 | `workflow` bounded parallel plan and handoffs | 🟡 plan / ⛔ executor | `workflow plan` emits a template. `workflow validate` checks handoff declarations and requires a verification stage. The built CLI exercises valid and invalid aliases. The host runs the plan, applies caps and verifies outcomes. |
 | Real MCP (stdio) adapter | ✅ | `nsb-mcp` via `@modelcontextprotocol/sdk`; **6 tools** (check_confidence/verify_autonomy/log_decision/evaluate_change/list_anchors/audit_query); registry manifest `server.json`; legacy HTTP optionally token-gated (`NSB_HTTP_TOKEN`); live `initialize`+`tools/list` verified |
@@ -52,6 +53,7 @@ Verification baseline: **280 tests** green (core 82, schema 17, cli 168, mcp-ser
 | Opt-in audit sink (`nsb audit sync`) | ✅ | POST ledger entries to a webhook/SIEM; **OFF by default** (`sinks.webhooks` / `--webhook`); payload redaction; the only outbound path |
 | Policy-as-code export (`nsb policy export`) | ✅ | compiles anchors → OPA/Rego (matcher-faithful: case-insensitive substring/regex/glob) + Cedar (path anchors only, honest limitation); pure compilers unit-tested; validate with the engine |
 | Permission model (allow/deny/destructive gates) | ✅ enforced / 🟡 allow | `nsb check` compiles user `permissions.deny` + `destructive_gates` into ENFORCED anchors that BLOCK (path-style → anchored path match, command-style → content; ReDoS-safe); also rendered into instructions. `allow` stays advisory guidance |
+| Project policy revision | ✅ REAL checks / 🟡 ADVISORY host integration | `check`, PreToolUse stdin and stdio `evaluate_change` can require a complete workspace policy and pin its revision. Tests cover missing, invalid, stale and denied inputs. A standalone replacement anchor library receives no workspace revision. Use `nsb hooks install --policy-revision "$REV"` to install a reviewed pin in the default Git hooks directory and Claude project settings. Git checks staged rename destinations. The two writes are separate. Outside Git only the editor command is installed. The host must honor refusals. |
 | 1Password `op://` + `op run --` pattern | ✅ doc / 🟡 runtime | documented in `SECURITY.md`; `preview` detects `op` CLI + `op://` refs |
 | Sensitive-path protection; **egress URL validation**; Stripe test-mode | ✅ URL+secrets / 🟡 path+Stripe | egress URL validation is REAL — `audit sync` is https-only by default + blocks loopback/private/link-local/metadata (incl. IPv4-mapped IPv6 / CGNAT), allowlist + opt-ins (unit+e2e); `scan-secrets` flags `sk_live_`/keys (REAL); sensitive-path + Stripe test-mode are anchors + guidance |
 | Prompt-injection refusal posture; screenshot/action audit trail | 🟡 | refusal stance rendered into instructions; ledger can record actions |
@@ -64,7 +66,7 @@ Verification baseline: **280 tests** green (core 82, schema 17, cli 168, mcp-ser
 | Secret scan | ✅ | high-signal provider/key scanner (all tracked files clean), in CI |
 | Build / test / lint / typecheck green | ✅ | all gates; typecheck was previously broken and is now enforced |
 | Governance eval harness (`nsb eval`) | ✅ | labeled fixtures → accuracy / block precision / recall; bundled set scores 100% (unit-tested, per-fixture); exits nonzero on any false negative |
-| Machine-readable surface (`--json`) + `nsb stats` | ✅ | `--json` on check/eval/model-route/stats; exit-code contract (docs/EXIT_CODES.md); local-only stats (no network) |
+| Machine-readable surface (`--json`) + `nsb stats` | ✅ | `--json` on check/eval/model-route/preview/stats; exit-code contract (docs/EXIT_CODES.md); local-only stats (no network) |
 | Monolithic distributable | ✅ | `build:standalone` → single file, run from `/tmp` with no node_modules |
 | Reusable GitHub Action (`action.yml`) | ✅ artifact / 🟡 runtime | composite action runs `nsb check`/`nsb eval`; **install depends on npm publish** |
 | Docker image (`Dockerfile`) | ✅ | multi-stage → standalone monolith on `node:22-alpine`, `nsb` entrypoint; buildable (not pushed here) |
