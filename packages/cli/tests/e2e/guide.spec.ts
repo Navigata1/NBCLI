@@ -4,37 +4,65 @@ import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
 
 const cli = resolve(__dirname, '../../dist/cli.js');
-const guides = resolve(__dirname, '../../../../apps/docs/src/content/docs');
+const root = resolve(__dirname, '../../../..');
 
-// Read only the flag names from examples. Never execute text extracted from a guide.
+// Consult only the help of known commands. Never run an example extracted from Markdown.
 it.skipIf(!existsSync(cli))(
-  'advertises the documented options on the right subcommand',
+  'checks the guide and quick start against each command’s own help',
   () => {
-    const named = ['init', 'preview', 'check', 'hooks', 'update', 'doctor', 'validate'];
-    const docs = ['cli.mdx', 'configuration.mdx']
-      .map((file) => readFileSync(resolve(guides, file), 'utf8'))
+    const actions = new Map([
+      ['hooks', 'status'],
+      ['skill', 'eval'],
+      ['workflow', 'show'],
+    ]);
+    const commands = [
+      'init',
+      'preview',
+      'check',
+      'update',
+      'doctor',
+      'validate',
+      'model-route',
+      'budget',
+      ...actions.keys(),
+    ];
+    const docs = [
+      'apps/docs/src/content/docs/cli.mdx',
+      'apps/docs/src/content/docs/configuration.mdx',
+      'QUICK_START.md',
+    ]
+      .map((file) => readFileSync(resolve(root, file), 'utf8'))
       .join('\n');
-    const flags = new Map<string, Set<string>>();
+    const help = new Map<string, string>();
+    const seen = new Set<string>();
     const unknown: string[] = [];
-    for (const [, command, args] of docs.matchAll(/(?:^|`)nsb ([a-z-]+)([^`\n]*)/gm)) {
+    for (const [, command, tail] of docs.matchAll(/(?:^|`)nsb ([a-z-]+)([^`\n]*)/gm)) {
       if (command === '--help') continue;
-      expect(named).toContain(command);
-      const options = args.match(/--[a-z][a-z-]*/g) ?? [];
-      if (!options.length) continue;
-      if (!flags.has(command)) {
-        const help = execFileSync(process.execPath, [cli, command, '--help'], {
-          encoding: 'utf8',
-          timeout: 10000,
-        });
-        flags.set(command, new Set(help.match(/--[a-z][a-z-]*/g) ?? []));
+      expect(commands).toContain(command);
+      if (!help.has(command)) {
+        help.set(
+          command,
+          execFileSync(process.execPath, [cli, command, '--help'], {
+            encoding: 'utf8',
+            timeout: 10000,
+          }),
+        );
       }
-      for (const flag of options) {
-        if (!flags.get(command)?.has(flag)) unknown.push(command + ' ' + flag);
+      const usage = help.get(command)!;
+      const args = tail.split('#')[0].trim();
+      const action = actions.get(command);
+      if (action && args !== '--help') {
+        expect(args).toBe(action);
+        expect(usage.split(/\s+/)).toContain(action);
+        seen.add(command);
+      }
+      const options = new Set(usage.match(/--[a-z][a-z-]*/g) ?? []);
+      for (const flag of args.match(/--[a-z][a-z-]*/g) ?? []) {
+        if (!options.has(flag)) unknown.push(command + ' ' + flag);
       }
     }
-    expect([...flags.keys()]).toEqual(
-      expect.arrayContaining(['init', 'preview', 'check', 'update', 'hooks']),
-    );
+    expect([...help.keys()].sort()).toEqual(commands.sort());
+    expect(seen).toEqual(new Set(actions.keys()));
     expect(unknown).toEqual([]);
   },
   30000,
