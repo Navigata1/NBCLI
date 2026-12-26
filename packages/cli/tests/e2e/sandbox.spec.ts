@@ -62,4 +62,28 @@ describe.skipIf(!cliBuilt)('cli e2e sandbox + workflow validate', () => {
       }
     }
   }, 30_000);
+
+  it('checks every supplied alias and requires an active verification stage', () => {
+    run('workflow plan');
+    const file = path.join(dir, '.mbf', 'workflows', 'review.json');
+    const plan = JSON.parse(readFileSync(file, 'utf-8'));
+    const first = plan.stages[0];
+    first.inputs = [first.input];
+    first.outputs = [first.output];
+    delete first.input;
+    delete first.output;
+    for (const stage of plan.stages) stage.adversarial_verify = false;
+    const validate = () => {
+      writeFileSync(file, JSON.stringify(plan));
+      return runExit('workflow validate');
+    };
+    expect(validate().code).toBe(1);
+    first.check = 'Confirm each input is covered';
+    expect(validate().code).toBe(0);
+    first.output = ' ';
+    expect(validate().out).toContain('stages[0].output');
+    delete first.output;
+    first.verification = '';
+    expect(validate().out).toContain('stages[0].verification');
+  }, 30_000);
 });
