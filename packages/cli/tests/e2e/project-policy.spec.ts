@@ -55,7 +55,7 @@ describe.skipIf(!process.env.CI && (!existsSync(cli) || !existsSync(mcp)))(
       return result;
     }
 
-    function evaluate(args: Record<string, unknown>) {
+    function callMcp(name: string, args: Record<string, unknown>, expectError = false) {
       const requests = [
         {
           id: 1,
@@ -67,7 +67,7 @@ describe.skipIf(!process.env.CI && (!existsSync(cli) || !existsSync(mcp)))(
           },
         },
         { method: 'notifications/initialized' },
-        { id: 2, method: 'tools/call', params: { name: 'evaluate_change', arguments: args } },
+        { id: 2, method: 'tools/call', params: { name, arguments: args } },
       ];
       const input = requests.map((r) => JSON.stringify({ jsonrpc: '2.0', ...r }) + '\n').join('');
       const server = run([mcp], input);
@@ -78,7 +78,7 @@ describe.skipIf(!process.env.CI && (!existsSync(cli) || !existsSync(mcp)))(
         .map((line) => JSON.parse(line));
       expect(replies.find((r) => r.id === 1)?.result.serverInfo.name).toBe('north-star-build');
       const reply = replies.find((r) => r.id === 2)?.result;
-      expect(reply?.isError).not.toBe(true);
+      expect(Boolean(reply?.isError)).toBe(expectError);
       return JSON.parse(reply.content[0].text);
     }
 
@@ -97,7 +97,7 @@ describe.skipIf(!process.env.CI && (!existsSync(cli) || !existsSync(mcp)))(
       const manual = run([cli, 'check', file, '--json', ...flags]);
       const call = { tool_name: 'Write', tool_input: { file_path: file, content: 'plain' } };
       const hook = run([cli, 'check', '--hook', ...flags], JSON.stringify(call));
-      const remote = evaluate({
+      const remote = callMcp('evaluate_change', {
         targets: [{ path: file, content: 'plain' }],
         profile,
         requireProjectPolicy: !revision,
@@ -154,9 +154,24 @@ describe.skipIf(!process.env.CI && (!existsSync(cli) || !existsSync(mcp)))(
       expect(hook.stderr).toContain('hook_disabled');
     });
 
+    it('never attaches a workspace revision to an override or malformed replacement', () => {
+      const targets = [{ path: 'notes.txt' }];
+      for (const anchors of [false, 0, '', null]) {
+        const rejected = callMcp('evaluate_change', { targets, anchors });
+        expect(rejected).toMatchObject({ verdict: 'block', error: 'invalid_policy' });
+        expect(rejected).not.toHaveProperty('policyRevision');
+      }
+      const replacement = callMcp('evaluate_change', { targets, anchors: {} });
+      expect(replacement.verdict).toBe('allow');
+      expect(replacement).not.toHaveProperty('policyRevision');
+      for (const entry of readLedger(ledger))
+        expect(entry.payload).not.toHaveProperty('policyRevision');
+      expect(verifyLedger(ledger).valid).toBe(true);
+    }, 45_000);
+
     it('keeps workspace and ledger locations under stdio host control', () => {
       const override = path.join(dir, 'other-ledger.jsonl');
-      const result = evaluate({
+      const result = callMcp('evaluate_change', {
         root: path.join(dir, 'other'),
         ledgerFile: override,
         requireProjectPolicy: true,
@@ -168,6 +183,13 @@ describe.skipIf(!process.env.CI && (!existsSync(cli) || !existsSync(mcp)))(
       expect(readLedger(ledger)[0].payload).toMatchObject({
         policyRevision: result.policyRevision,
       });
-    });
+      const args = { root: path.join(dir, 'other'), score: 0.9 };
+      expect(callMcp('list_anchors', args).permissions[0].id).toBe('perm_deny_0');
+      expect(callMcp('verify_autonomy', args).allow).toBe(true);
+      writeFileSync(config, '!private-sentinel [');
+      for (const name of ['list_anchors', 'verify_autonomy']) {
+        expect(callMcp(name, args, true)).toEqual({ error: 'invalid_policy' });
+      }
+    }, 45_000);
   },
 );

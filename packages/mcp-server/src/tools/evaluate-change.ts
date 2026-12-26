@@ -12,6 +12,7 @@ import {
   appendEntry,
   blockedCheck,
   evaluateChange,
+  isAnchorOverride,
   isChangeTarget,
   loadEffectivePolicy,
   matchAnchors,
@@ -99,10 +100,12 @@ export const evaluateChangeTool = (input: EvaluateChangeInput): EvaluateChangeTo
   };
 
   const required = input?.requireProjectPolicy || input?.expectedPolicyRevision !== undefined;
+  const override = input?.anchors;
+  const hasOverride = override !== undefined;
   if (
     (input?.requireProjectPolicy !== undefined &&
       typeof input.requireProjectPolicy !== 'boolean') ||
-    (required && input?.anchors !== undefined)
+    (hasOverride && (required || !isAnchorOverride(override)))
   ) {
     return fail('invalid_policy');
   }
@@ -126,7 +129,7 @@ export const evaluateChangeTool = (input: EvaluateChangeInput): EvaluateChangeTo
     return fail('invalid_targets', profile);
   }
 
-  const library = input.anchors ?? effective.anchors;
+  const library = hasOverride ? override : effective.anchors;
   const matches = matchAnchors(library, input.targets);
   const enforcement = evaluateChange(matches, profile, {
     disabledHooks: effective.disabledHooks,
@@ -138,7 +141,7 @@ export const evaluateChangeTool = (input: EvaluateChangeInput): EvaluateChangeTo
   const payload: Omit<EvaluateChangeToolResult, 'ledgerLogged'> = {
     ...enforcement,
     profile,
-    policyRevision: input.anchors ? undefined : effective.policyRevision,
+    policyRevision: hasOverride ? undefined : effective.policyRevision,
   };
   const ledgerLogged = recordEvaluation(ledgerPath, payload, {
     targetsCount: input.targets.length,

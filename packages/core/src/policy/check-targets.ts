@@ -1,6 +1,7 @@
+import { validateAnchorCollection } from '@nsb/schema';
 import type { EnforcementResult } from '../enforce';
-import type { HookProfile } from '../types/config';
-import type { AnchorMatchTarget } from '../anchors/matcher';
+import type { AnchorCollection, HookProfile } from '../types/config';
+import { validateAnchorPatterns, type AnchorMatchTarget } from '../anchors/matcher';
 import type { PolicyErrorCode } from './load-effective-policy';
 
 export function isChangeTarget(value: unknown): value is AnchorMatchTarget {
@@ -10,6 +11,19 @@ export function isChangeTarget(value: unknown): value is AnchorMatchTarget {
   if (content !== undefined && typeof content !== 'string') return false;
   if (kind === 'bash') return Boolean(content?.trim());
   return kind === undefined || kind === 'file';
+}
+
+/** Validate an explicit replacement library before it can affect a decision. */
+export function isAnchorOverride(value: unknown): value is AnchorCollection {
+  if (!validateAnchorCollection(value).valid) return false;
+  const anchors = value as AnchorCollection;
+  if (Object.keys(anchors).some((name) => Object.hasOwn(Object.prototype, name))) return false;
+  try {
+    validateAnchorPatterns(anchors);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export type CheckErrorCode = PolicyErrorCode | 'invalid_targets' | 'hook_disabled';

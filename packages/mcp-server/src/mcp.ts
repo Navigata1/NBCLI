@@ -2,6 +2,7 @@ import path from 'path';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { PolicyLoadError } from '@nsb/core';
 import type {
   AnchorMatch,
   AutonomyConfig,
@@ -218,16 +219,18 @@ export function createMcpServer(): Server {
     const { name, arguments: args = {} } = request.params;
     try {
       // Workspace and ledger overrides are library-only. The stdio host selects both.
-      const result = callTool(
-        name,
-        name === 'evaluate_change'
-          ? { ...args, root: process.cwd(), ledgerFile: ledgerFile() }
-          : (args as Record<string, unknown>),
-      );
+      const input = { ...args };
+      delete input.root;
+      delete input.ledgerFile;
+      const result = callTool(name, input);
       return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
     } catch (err) {
+      const text =
+        err instanceof PolicyLoadError
+          ? JSON.stringify({ error: err.code })
+          : `Error: ${(err as Error).message}`;
       return {
-        content: [{ type: 'text', text: `Error: ${(err as Error).message}` }],
+        content: [{ type: 'text', text }],
         isError: true,
       };
     }
