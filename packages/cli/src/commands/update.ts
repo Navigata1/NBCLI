@@ -44,8 +44,8 @@ export const updateCommand = new Command('update')
     const tools = parseTools(options.tools);
     const resolvedTools = tools.length ? tools : configuredTools(config);
 
-    // Dry runs surface the same preflight in the preview's blockers.
-    if ((options.check || !options.dryRun) && !guardTruthStar(root, config, resolvedTools)) return;
+    // Reject an empty or invalid selection before even planning the anchors write.
+    if (!guardTruthStar(root, config, resolvedTools)) return;
 
     const builtInAnchors = getBuiltInAnchors();
 
@@ -82,7 +82,7 @@ export const updateCommand = new Command('update')
       console.log(formatMergeDiff(mergeResult));
 
       setDryRun(true);
-      if (resolvedTools.length) writeFileSafe(anchorsPath, stringify(anchors), true);
+      writeFileSafe(anchorsPath, stringify(anchors), true);
       generateToolFiles(root, config, anchors, resolvedTools, true);
       const planned = getPlannedWrites();
       setDryRun(false);

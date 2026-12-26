@@ -121,8 +121,12 @@ stamp and cannot grant tool access.
 To remove the reference, set `truthstar: false` and regenerate.
 
 **Migrating an existing skill.** Outside TruthStar, `nsb skill add` keeps its
-legacy unstamped format. NBCLI cannot distinguish an unstamped skill from
-handwritten instructions. Before opting in, review and move the old
+legacy unstamped format. Regenerating after config or anchor changes still
+works. If an unstamped file with NBCLI’s original header differs from the new
+render, NBCLI saves a private sibling copy named `.SKILL.md.<uuid>.bak` before
+replacing it. Review this copy for edits and private content before sharing
+the directory. A different header, a damaged stamp or a linked file blocks
+replacement. Before opting in, review and move the old
 `.claude/skills/north-star-build/SKILL.md` to a safe backup outside the
 generated paths. Enable TruthStar, run `nsb skill add`, and compare the new
 stamped skill with your backup. To keep a handwritten skill, leave it in place,

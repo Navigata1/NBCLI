@@ -1,13 +1,14 @@
 import { Command } from 'commander';
 import path from 'path';
-import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'fs';
+import { randomUUID } from 'crypto';
 import { parse } from 'yaml';
 import { getBuiltInAnchors } from '@nsb/anchors';
 import type { AnchorCollection, GovernanceConfig } from '@nsb/core';
 import { vetExitCode, vetSkill } from '@nsb/core';
 import { getGenerator } from '../generators/registry';
 import { mergeAnchors } from '../utils/anchors';
-import { generateToolFiles } from '../utils/generate';
+import { generateToolFiles, hasIntactStamp } from '../utils/generate';
 import { requireInstructionConfig } from '../utils/instruction-config';
 import { guardTruthStar } from '../utils/truthstar';
 import { log } from '../utils/logger';
@@ -88,6 +89,24 @@ function loadConfigAndAnchors(root: string): { config: GovernanceConfig; anchors
   return { config, anchors: mergeAnchors(builtIn, custom).merged };
 }
 
+// An unstamped legacy skill can contain local edits as well as stale generated data.
+// Keep the exact original in its own directory, exclusively and with private permissions.
+function preserveLegacySkill(file: string, next: string): boolean {
+  try {
+    if (!existsSync(file)) return true;
+    const original = readFileSync(file);
+    if (original.equals(Buffer.from(next)) || hasIntactStamp(original.toString('utf8'))) return true;
+    const copy = path.join(path.dirname(file), `.SKILL.md.${randomUUID()}.bak`);
+    writeFileSync(copy, original, { flag: 'wx', mode: 0o600 });
+    log.warn(`Previous unstamped skill saved beside SKILL.md as ${path.basename(copy)}. Review before sharing.`);
+    return true;
+  } catch {
+    log.error('Could not preserve the previous skill. SKILL.md was left in place.');
+    process.exitCode = 1;
+    return false;
+  }
+}
+
 function findSkillFiles(root: string): string[] {
   const skillsDir = path.resolve(root, '.claude', 'skills');
   if (!existsSync(skillsDir)) return [];
@@ -117,6 +136,7 @@ export const skillCommand = new Command('skill')
       const { config, anchors } = loaded;
       const legacy = config.tools?.truthstar ? undefined : SKILL.render(config, anchors);
       if (!guardTruthStar(root, config, ['skill'], legacy)) return;
+      if (legacy !== undefined && !preserveLegacySkill(skillPath, legacy)) return;
       generateToolFiles(root, config, anchors, ['skill'], true, legacy);
       log.success(`Generated ${path.relative(root, skillPath)}`);
       return;

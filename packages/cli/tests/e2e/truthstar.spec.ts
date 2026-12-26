@@ -1,6 +1,8 @@
 import { execFileSync } from 'child_process';
 import {
   mkdtempSync,
+  readdirSync,
+  statSync,
   readFileSync,
   writeFileSync,
   rmSync,
@@ -113,13 +115,66 @@ describe.skipIf(!existsSync(cli))('optional project handoff', () => {
     run('init', '--yes', '--tools', 'codex');
     const settings = parse(readFileSync(configPath(), 'utf8'));
     settings.tools.enabled = [];
+    const anchors = file('.mbf/anchors.yaml');
+    writeFileSync(anchors, 'untouched');
     for (const truthstar of [undefined, false]) {
       settings.tools.truthstar = truthstar;
       writeFileSync(configPath(), stringify(settings));
-      for (const args of [['preview'], ['update', '--dry-run']]) {
+      for (const args of [
+        ['preview'],
+        ['update', '--dry-run'],
+        ['update'],
+        ['update', '--check'],
+        ['update', '--tools', 'codex'],
+      ]) {
         const output = expectBlocked(args, /BLOCKED/);
+        expect(readFileSync(anchors, 'utf8')).toBe('untouched');
         expect(output).not.toMatch(/AGENTS\.md|CLAUDE\.md|SKILL\.md|anchors\.yaml/);
       }
+    }
+  }, 30000);
+
+  it('blocks malformed and schema-invalid settings before a preview can offer writes', () => {
+    run('init', '--yes', '--tools', 'codex');
+    const settings = parse(readFileSync(configPath(), 'utf8'));
+    settings.tools.truthstar = 'false';
+    for (const input of [stringify(settings), 'bad: [private-sentinel', 'tools: {}']) {
+      writeFileSync(configPath(), input);
+      const output = expectBlocked(['preview'], /Invalid project policy/);
+      expect(output).not.toMatch(/private-sentinel|AGENTS[.]md|Planned writes/);
+      const machine = expectBlocked(['preview', '--json'], /"verdict":\s*"blocked"/);
+      expect(machine).not.toMatch(/private-sentinel|AGENTS[.]md/);
+    }
+  }, 30000);
+
+  it('regenerates old standalone skills without losing the unstamped original', () => {
+    run('init', '--yes', '--tools', 'codex');
+    const settings = parse(readFileSync(configPath(), 'utf8'));
+    const folder = path.dirname(skill());
+    const backups = () => readdirSync(folder).filter((f) => f.endsWith('.bak'));
+    run('skill', 'add');
+    const original = readFileSync(skill());
+    expect(backups()).toEqual([]);
+    for (const [i, profile] of ['strict', 'minimal'].entries()) {
+      if (i === 1) {
+        settings.tools.truthstar = false;
+        writeFileSync(skill(), readFileSync(skill(), 'utf8') + 'Local amendment');
+      }
+      const before = readFileSync(skill());
+      const known = backups();
+      settings.hooks = { profile };
+      writeFileSync(configPath(), stringify(settings));
+      run('skill', 'add');
+      const updated = readFileSync(skill(), 'utf8');
+      expect(updated).toContain('## Hook profile: ' + profile);
+      expect(updated).not.toMatch(/nbcli-generated|Local amendment|TRUTHSTAR[.]md/);
+      const copies = backups().filter((f) => !known.includes(f));
+      expect(copies).toHaveLength(1);
+      const copy = path.join(folder, copies[0]!);
+      expect(readFileSync(copy)).toEqual(i === 0 ? original : before);
+      if (process.platform !== 'win32') expect(statSync(copy).mode & 0o077).toBe(0);
+      run('skill', 'add');
+      expect(backups()).toHaveLength(i + 1);
     }
   }, 30000);
 

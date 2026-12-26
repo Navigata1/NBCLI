@@ -8,7 +8,6 @@ import { capturePlannedWrites, type PlannedWrite } from './files';
 import { formatBudgets, formatPermissions, formatThresholds } from './format';
 import { colors, icons } from './theme';
 import { log } from './logger';
-import { configuredTools } from '../generators/registry';
 import { truthStarIssue } from './truthstar';
 
 export type Verdict = 'ready' | 'warning' | 'blocked';
@@ -134,10 +133,6 @@ export function gatherPreview(opts: {
   tools: string[];
   force: boolean;
 }): PreviewReport {
-  // An explicit empty or invalid project selection must not preview fallback writes.
-  if (!configuredTools(opts.config).length) {
-    return buildReport({ ...opts, tools: [], planned: [] });
-  }
   const { root, config, anchors, tools, force } = opts;
   const planned = capturePlannedWrites(() => {
     const rendered = generateToolFiles(root, config, anchors, tools, force);

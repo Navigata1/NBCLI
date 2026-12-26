@@ -1,6 +1,7 @@
 import { accessSync, constants, lstatSync, readFileSync, type Stats } from 'fs';
 import path from 'path';
 import { configuredTools, getGenerator, resolveOutPath } from '../generators/registry';
+import { SKILL_PREAMBLE } from '../generators/skill-md';
 import { hasIntactStamp } from './generate';
 import { log } from './logger';
 import type { GovernanceConfig } from '@nsb/core';
@@ -26,10 +27,13 @@ export function truthStarIssue(
   tools: string[],
 ): string | undefined {
   const enabled = config.tools?.truthstar;
+  const selected = configuredTools(config);
+  if (!selected.length || !tools.length)
+    return 'BLOCKED — Select at least one tool in tools.enabled or omit it for defaults.';
+  if ([...selected, ...tools].some((name) => !getGenerator(name)))
+    return 'BLOCKED — Unknown tool in tools.enabled or the requested selection.';
   if (enabled === undefined || enabled === false) return;
   if (enabled !== true) return 'tools.truthstar must be a boolean.';
-  if (!configuredTools(config).length || !tools.length)
-    return 'TruthStar requires a nonempty tools.enabled list or the default tools.';
   if (!hasReadableUnlinkedPage(root))
     return 'TruthStar requires a nonempty, readable TRUTHSTAR.md file at the project root (no links).';
   return checkDestinations(root, tools);
@@ -89,7 +93,12 @@ function destinationIssue(root: string, tools: string[], legacySkill?: string): 
     if (!isUnlinkedFile(stat)) return `Expected a regular, unlinked file at ${relative}.`;
     if (!outputs.has(file)) continue;
     const current = readFileSync(file, 'utf8');
-    if (current !== legacySkill && !hasIntactStamp(current)) {
+    // A standalone legacy skill has no stamp. Preserve a changed body before replacing it.
+    const legacy =
+      legacySkill !== undefined &&
+      current.startsWith(SKILL_PREAMBLE) &&
+      !current.includes('<!-- nbcli-generated');
+    if (!legacy && !hasIntactStamp(current)) {
       return `Preserve local instructions in ${relative}. Move the edited or unstamped file to a safe backup and compare it with regenerated output before adopting it.`;
     }
   }
