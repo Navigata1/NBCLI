@@ -71,23 +71,38 @@ choose a local/offline model there if required. Leave `sinks` unset to keep NBCL
 
 ## Enforcement (git + agent hooks)
 
-`nsb hooks install` turns advisory governance into **enforced** governance:
+Run `nsb hooks install` only in a trusted project with a trusted `nsb` on PATH.
+The unpinned default follows the current policy and permits standalone fallback.
+Use `nsb hooks install --policy-revision "$REV"` at the project root after reviewing
+the project policy. See the [exit codes](docs/EXIT_CODES.md) for setup failures.
 
-- **git pre-commit** runs `nsb check --staged` and blocks risky **commits** (exit 1).
-- **Claude Code PreToolUse** runs `nsb check --hook` and blocks an **agent's**
-  Write/Edit/MultiEdit/NotebookEdit to risky paths (exit 2 — the edit never lands).
+- Git pre-commit runs `nsb check --staged` on staged additions and modifications,
+  including rename destinations. Exit 1 blocks the commit. It cannot prevent earlier
+  edits or enforce a server policy. The command reads the policy from disk.
+- Claude Code PreToolUse runs `nsb check --hook` on Write, Edit, MultiEdit,
+  NotebookEdit and Bash. The checker inspects Bash command text and recognized
+  write targets. It cannot cover every shell operation. Exit 2 asks the host to
+  block. A zero exit leaves the host's own permissions in effect.
 
-The verdict follows the hook profile: **strict** blocks on any *enforced* anchor, **standard** blocks
-an enforced security-category match or high-risk (**enforced** adjustment ≤ −0.40), **minimal** warns
-only. Only `enforce`-flagged anchors block; advisory anchors never do. Use `strict` for
-regulated/security-sensitive repos.
+The optional pin is passed to both checks. It covers the policy inputs and resolved
+profile. It cannot identify a trusted binary, authorize an edit, bind proposed
+file contents or prove that the host ran the hook. Missing `nsb` blocks both
+commands. Pinned checks also refuse missing, changed, malformed or disabled
+policy checks and invalid payloads. Unpinned disabled hooks can be skipped, and
+an unpinned minimal profile can ignore an unparseable payload.
 
-**Scope & limitations (honest):** enforcement is **local** (developer machine + agent harness) — it
-does not enforce on a server you don't control. The tool-name matcher covers Write/Edit/MultiEdit/
-NotebookEdit; **Bash-driven writes** (`echo >`, `sed -i`) are inherently out of scope for a
-tool-name hook. Both hooks **fail closed**: if `nsb` is not on PATH they block (exit 1/2) rather
-than silently allow, and an unparsable PreToolUse payload blocks under strict/standard. `nsb check`
-is deterministic and offline.
+With valid input, strict blocks on any enforced anchor. Standard blocks on an
+enforced security-category match or an enforced adjustment of −0.40 or below.
+Minimal warns only on matched rules. Advisory anchors never block by themselves.
+Pinning a profile does not make it stricter.
+
+Use the default Git hook path in an ordinary checkout. Install into plain sh or
+bash scripts. Edited, incomplete or duplicate managed blocks need manual review.
+A pinned check runs before the existing shell body. The default installer appends
+its block, so a pre-existing early exit can skip it. Outside Git, installation
+only adds the editor command. Setup checks both destinations before writing, but
+the two writes are separate. Inspect both after an I/O error. Check actual
+invocation on your host before relying on enforcement.
 
 ## Run ledger integrity (limitations)
 

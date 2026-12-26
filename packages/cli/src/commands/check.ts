@@ -42,7 +42,7 @@ const safeRead = (file: string): string | undefined => {
 function stagedTargets(root: string): CheckTarget[] {
   const names = execFileSync(
     'git',
-    ['diff', '--cached', '--name-only', '-z', '--diff-filter=ACM'],
+    ['diff', '--cached', '--no-renames', '--name-only', '-z', '--diff-filter=ACM'],
     {
       cwd: root,
       encoding: 'utf-8',

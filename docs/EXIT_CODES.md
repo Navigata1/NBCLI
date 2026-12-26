@@ -7,7 +7,7 @@ NBCLI is built to be driven by **AI agents and CI**, so exit codes are a stable 
 | Code | Meaning | Emitted by |
 |------|---------|-----------|
 | `0` | Success / allow / pass | every command on success; `check` verdict allow/warn; `eval` pass; `audit verify` intact |
-| `1` | Governance failure / blocked | `preview` is blocked, a non-hook `check` blocks, `eval` or `policy export` cannot load policy, `eval` has a false negative or misses `--min-accuracy`, `budget` exceeds a cap, `audit verify` detects a break, `validate` finds a schema error, or flags are invalid. |
+| `1` | Governance failure / blocked | `preview` is blocked, a non-hook `check` blocks, `eval` or `policy export` cannot load policy, `eval` has a false negative or misses `--min-accuracy`, `budget` exceeds a cap, `audit verify` detects a break, `validate` finds a schema error, or flags are invalid. A refused [hook setup](#hook-setup) also exits 1. |
 | `2` | **Agent edit blocked** (Claude Code PreToolUse contract) | `check --hook` blocks on a policy denial, an invalid target, a policy load or revision failure, or `hook_disabled` when a project check is required. See advisory exceptions below. |
 
 ## `--json` support
@@ -67,6 +67,7 @@ previously reviewed value.
 | File check | `nsb check notes.txt --require-project-policy --json` | `nsb check notes.txt --policy-revision "$REV" --json` |
 | PreToolUse stdin | `nsb check --hook --require-project-policy` | `nsb check --hook --policy-revision "$REV"` |
 | MCP stdio `evaluate_change` | `requireProjectPolicy: true` | `expectedPolicyRevision: "<64 lowercase hex characters>"` |
+| Install local commands | Unpinned installation permits standalone fallback | `nsb hooks install --policy-revision "$REV"` |
 
 A revision pin implies the project requirement. The SHA-256 revision covers the source bytes of
 the governance file and optional custom anchors, the effective anchor library and the resolved
@@ -92,3 +93,28 @@ Policy load failures in stdio `verify_autonomy` and `list_anchors` return a tool
 
 These checks evaluate the provided targets. A policy revision alone does not identify file
 contents, establish human approval or prove that an external host enforced the decision.
+
+## Hook setup
+
+`nsb hooks` defaults to `status`. These commands have no JSON mode.
+
+| Action | Exit 0 | Exit 1 |
+| --- | --- | --- |
+| `install` | Installed the local commands. Outside Git only the editor command is installed. | Invalid or stale pin, missing, unreadable or invalid project policy, pinned install below the Git root, attempted downgrade or setup failure. |
+| `status` | Inspected configuration, even if hooks are absent or the CLI is missing on PATH. | Cannot inspect configuration safely, or a pin was supplied. |
+| `uninstall` | Removed managed commands or found none. | Cannot safely inspect or remove commands, or a pin was supplied. |
+
+An unknown action exits 1. Malformed settings, an edited managed Git block, a linked
+target or a redirected hooks directory can make any action fail. Check both destinations
+after a write error. Git and editor settings are updated separately.
+
+Only `install` accepts `--policy-revision`. It checks the project before writing.
+
+- `invalid_policy` means the pin is malformed or the policy contains invalid data, such as malformed YAML.
+- `unavailable_policy` means the required governance file is missing or a policy file cannot be read as a regular file.
+- `policy_revision_mismatch` means the project loaded successfully but its revision differs from the supplied pin.
+
+Reinstall with a reviewed pin or deliberately uninstall the managed commands first.
+
+Successful setup or inspection cannot establish host execution. During execution a Git
+pre-commit refusal exits 1. A pinned PreToolUse command exits 2 on refusal.
