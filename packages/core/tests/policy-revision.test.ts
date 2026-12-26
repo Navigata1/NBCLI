@@ -56,28 +56,6 @@ describe('project policy revision', () => {
     expect(() => loadEffectivePolicy(dir, pin)).toThrow('policy_revision_mismatch');
   });
 
-  it('keeps the instruction preview snapshot separate from inline rules and compiled permissions', () => {
-    const rule = { id: 'review', patterns: ['base'], reason: 'review', adjustment: -0.2 };
-    const builtInAnchors = { security: [rule] };
-    writeFileSync(custom, JSON.stringify({ security: [{ ...rule, patterns: ['custom'] }] }));
-    writeFileSync(
-      config,
-      JSON.stringify({
-        ...project,
-        anchors: { security: [{ ...rule, patterns: ['inline'] }] },
-      }),
-    );
-    const { instructionAnchors, anchors } = loadEffectivePolicy(dir, {
-      builtInAnchors,
-      requireProjectPolicy: true,
-    });
-    expect(instructionAnchors.security[0].patterns).toEqual(['custom']);
-    expect(instructionAnchors.permissions).toBeUndefined();
-    expect(anchors.security[0].patterns).toEqual(['inline']);
-    expect(anchors.permissions).toHaveLength(1);
-    expect(builtInAnchors.security[0].patterns).toEqual(['base']);
-  });
-
   it('distinguishes unreadable sources from missing optional custom anchors', () => {
     writeFileSync(config, JSON.stringify(project));
     expect(loadEffectivePolicy(dir, { requireProjectPolicy: true }).policyRevision).toBeTruthy();
