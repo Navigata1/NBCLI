@@ -106,6 +106,17 @@ describe.skipIf(!process.env.CI && (!existsSync(cli) || !existsSync(mcp)))(
       expect(manual.status, manual.stderr).toBe(verdict === 'block' ? 1 : 0);
       expect(hook.status, hook.stderr).toBe(verdict === 'block' ? 2 : 0);
       const local = JSON.parse(manual.stdout);
+      expect(Object.keys(local).sort()).toEqual(
+        [
+          'profile',
+          'verdict',
+          'totalAdjustment',
+          'enforceAdjustment',
+          'reasons',
+          'matches',
+          error ? 'error' : 'policyRevision',
+        ].sort(),
+      );
       for (const result of [local, remote]) {
         expect(result.verdict).toBe(verdict);
         expect(result.error).toBe(error);
@@ -141,6 +152,32 @@ describe.skipIf(!process.env.CI && (!existsSync(cli) || !existsSync(mcp)))(
       const revision = check('other.txt', 'allow');
       writeFileSync(config, project + '\n');
       check('other.txt', 'block', { revision, error: 'policy_revision_mismatch' });
+    }, 45_000);
+
+    it('stops evaluation and export without exposing policy text or overwriting an export', () => {
+      const output = path.join(dir, 'existing.rego');
+      writeFileSync(output, 'previous policy');
+      const refuses = (error: string) => {
+        for (const args of [
+          ['eval'],
+          ['eval', '--json'],
+          ['policy', 'export'],
+          ['policy', 'export', '--out', output],
+        ]) {
+          const result = run([cli, ...args]);
+          expect(result.status, args.join(' ')).toBe(1);
+          expect(result.stdout + result.stderr).not.toMatch(/private-sentinel|\n\s+at /);
+          if (args.includes('--json')) expect(JSON.parse(result.stdout)).toEqual({ error });
+          else expect(result.stderr).toContain(error);
+          if (args[0] === 'policy') expect(result.stdout).toBe('');
+        }
+        expect(readFileSync(output, 'utf8')).toBe('previous policy');
+      };
+      writeFileSync(config, '!private-sentinel ' + project);
+      refuses('invalid_policy');
+      writeFileSync(config, project);
+      mkdirSync(path.join(dir, '.mbf', 'custom-anchors.yaml'));
+      refuses('unavailable_policy');
     }, 45_000);
 
     it('fails project checks when a hook is disabled or a target cannot be read', () => {

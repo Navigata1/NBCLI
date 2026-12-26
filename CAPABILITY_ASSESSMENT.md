@@ -7,9 +7,9 @@ tested**, what is **ADVISORY** (declared/rendered but honored only by a cooperat
 what is **DEFERRED** (a scaffold or not built). If it's not listed REAL, don't rely on it as
 enforced.
 
-Verification baseline: **280 tests** green (core 82, schema 17, cli 168, mcp-server 13); `build`,
-`typecheck`, `lint`, and `scan` green; the MCP server proven via a live JSON-RPC `initialize` +
-`tools/list`; the standalone monolith run from `/tmp` with no `node_modules`.
+The original baseline recorded **280 passing tests** (core 82, schema 17, CLI 168, mcp-server 13)
+and successful `build`, `typecheck`, `lint` and `scan` tasks. It also covered live JSON-RPC
+`initialize` and `tools/list` calls and a standalone run without `node_modules`.
 
 ## Legend
 - ✅ **REAL** — implemented and covered by a test or a reproduced live check.
@@ -52,7 +52,7 @@ Verification baseline: **280 tests** green (core 82, schema 17, cli 168, mcp-ser
 | Opt-in audit sink (`nsb audit sync`) | ✅ | POST ledger entries to a webhook/SIEM; **OFF by default** (`sinks.webhooks` / `--webhook`); payload redaction; the only outbound path |
 | Policy-as-code export (`nsb policy export`) | ✅ | compiles anchors → OPA/Rego (matcher-faithful: case-insensitive substring/regex/glob) + Cedar (path anchors only, honest limitation); pure compilers unit-tested; validate with the engine |
 | Permission model (allow/deny/destructive gates) | ✅ enforced / 🟡 allow | `nsb check` compiles user `permissions.deny` + `destructive_gates` into ENFORCED anchors that BLOCK (path-style → anchored path match, command-style → content; ReDoS-safe); also rendered into instructions. `allow` stays advisory guidance |
-| Project policy revision | ✅ checks / 🟡 host integration | Opt-in required policy and expected revision across `check`, PreToolUse stdin and stdio `evaluate_change`. The built CLI and MCP tests cover missing, malformed, stale and denied inputs. A host must wire the checks, supply a trusted revision and honor the result. Ordinary standalone mode is still available. |
+| Project policy revision | ✅ REAL checks / 🟡 ADVISORY host integration | `check`, PreToolUse stdin and stdio `evaluate_change` can require a complete workspace policy and pin its revision. Tests cover missing, invalid, stale and denied inputs. A standalone replacement anchor library receives no workspace revision. The host must supply a trusted pin and honor the verdict. |
 | 1Password `op://` + `op run --` pattern | ✅ doc / 🟡 runtime | documented in `SECURITY.md`; `preview` detects `op` CLI + `op://` refs |
 | Sensitive-path protection; **egress URL validation**; Stripe test-mode | ✅ URL+secrets / 🟡 path+Stripe | egress URL validation is REAL — `audit sync` is https-only by default + blocks loopback/private/link-local/metadata (incl. IPv4-mapped IPv6 / CGNAT), allowlist + opt-ins (unit+e2e); `scan-secrets` flags `sk_live_`/keys (REAL); sensitive-path + Stripe test-mode are anchors + guidance |
 | Prompt-injection refusal posture; screenshot/action audit trail | 🟡 | refusal stance rendered into instructions; ledger can record actions |

@@ -3,8 +3,8 @@ import path from 'path';
 import { existsSync, readFileSync, readdirSync } from 'fs';
 import Table from 'cli-table3';
 import type { HookProfile } from '@nsb/core';
-import { evaluateChange, loadEffectivePolicy, matchAnchors, scoreEval } from '@nsb/core';
-import { getBuiltInAnchors } from '@nsb/anchors';
+import { evaluateChange, matchAnchors, scoreEval } from '@nsb/core';
+import { loadCommandPolicy } from '../utils/command-policy';
 import { DEFAULT_FIXTURES, type EvalFixture } from '../evals/fixtures';
 import { log } from '../utils/logger';
 import { emitJson } from '../utils/output';
@@ -52,10 +52,8 @@ export const evalCommand = new Command('eval')
     if (profile !== 'strict' && !options.json) {
       log.warn('Bundled fixtures are labeled for the strict profile — results under other profiles may differ.');
     }
-    const policy = loadEffectivePolicy(root, {
-      builtInAnchors: getBuiltInAnchors(),
-      profileOverride: profile,
-    });
+    const policy = loadCommandPolicy(root, { profile, json: options.json });
+    if (!policy) return;
     const fixtures = [...DEFAULT_FIXTURES, ...projectFixtures(root)];
 
     const cases = fixtures.map((f) => {

@@ -6,6 +6,7 @@ import type {
   AnchorMatchTarget,
   CheckErrorCode,
   EffectivePolicy,
+  EnforcementResult,
   EnforcementVerdict,
   HookProfile,
 } from '@nsb/core';
@@ -429,6 +430,25 @@ const VERDICT_BADGE: Record<EnforcementVerdict, string> = {
   block: colors.error('● BLOCK'),
 };
 
+/** Use the same public fields for decisions and diagnostics. */
+function emitCheckJson(
+  profile: HookProfile,
+  result: EnforcementResult & { error?: CheckErrorCode },
+  policyRevision?: string,
+): void {
+  const { verdict, totalAdjustment, enforceAdjustment, reasons, matches, error } = result;
+  emitJson({
+    profile,
+    policyRevision,
+    verdict,
+    totalAdjustment,
+    enforceAdjustment,
+    reasons,
+    matches,
+    error,
+  });
+}
+
 export const checkCommand = new Command('check')
   .description(
     'Enforce risk anchors over files / staged changes / hook payloads (exit nonzero to block)',
@@ -458,7 +478,7 @@ export const checkCommand = new Command('check')
       if (options.hook) {
         process.stderr.write(`NBCLI governance: ${error} — cannot verify this tool call.\n`);
       } else if (options.json) {
-        emitJson(blockedCheck(error, profile));
+        emitCheckJson(profile, blockedCheck(error, profile));
       } else {
         log.error(`Check failed: ${error}. Check the target and project policy.`);
       }
@@ -553,15 +573,7 @@ export const checkCommand = new Command('check')
     }
 
     if (options.json) {
-      emitJson({
-        profile,
-        policyRevision: policy.policyRevision,
-        verdict: result.verdict,
-        totalAdjustment: result.totalAdjustment,
-        enforceAdjustment: result.enforceAdjustment,
-        reasons: result.reasons,
-        matches: result.matches,
-      });
+      emitCheckJson(profile, result, policy.policyRevision);
       if (result.verdict === 'block' && !options.warnOnly) process.exitCode = 1;
       return;
     }
