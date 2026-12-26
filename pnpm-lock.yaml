@@ -139,6 +139,9 @@ importers:
 
   packages/core:
     dependencies:
+      '@nsb/schema':
+        specifier: workspace:*
+        version: link:../schema
       yaml:
         specifier: ^2.5.1
         version: 2.8.2

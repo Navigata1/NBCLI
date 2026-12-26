@@ -25,7 +25,10 @@ describe('validateWorkflowPlan', () => {
     const plan = validPlan();
     const { input: _omit, ...stage0NoInput } = plan.stages[0];
     void _omit;
-    const missing = validateWorkflowPlan({ ...plan, stages: [stage0NoInput, ...plan.stages.slice(1)] });
+    const missing = validateWorkflowPlan({
+      ...plan,
+      stages: [stage0NoInput, ...plan.stages.slice(1)],
+    });
     expect(missing.valid).toBe(false);
     expect(missing.errors.join('\n')).toContain('stages[0].input');
 
@@ -40,7 +43,10 @@ describe('validateWorkflowPlan', () => {
     const plan = validPlan();
     const { output: _omit, ...stage0NoOutput } = plan.stages[0];
     void _omit;
-    const missing = validateWorkflowPlan({ ...plan, stages: [stage0NoOutput, ...plan.stages.slice(1)] });
+    const missing = validateWorkflowPlan({
+      ...plan,
+      stages: [stage0NoOutput, ...plan.stages.slice(1)],
+    });
     expect(missing.valid).toBe(false);
     expect(missing.errors.join('\n')).toContain('stages[0].output');
 
@@ -55,7 +61,10 @@ describe('validateWorkflowPlan', () => {
     const plan = validPlan();
     const { adversarial_verify: _omit, ...stage0NoVerify } = plan.stages[0];
     void _omit;
-    const res = validateWorkflowPlan({ ...plan, stages: [stage0NoVerify, ...plan.stages.slice(1)] });
+    const res = validateWorkflowPlan({
+      ...plan,
+      stages: [stage0NoVerify, ...plan.stages.slice(1)],
+    });
     expect(res.valid).toBe(false);
     expect(res.errors.join('\n')).toContain('stages[0].adversarial_verify');
   });
@@ -68,6 +77,40 @@ describe('validateWorkflowPlan', () => {
     const res = validateWorkflowPlan(plan);
     expect(res.valid).toBe(false);
     expect(res.errors.join('\n')).toContain('at least one stage');
+  });
+
+  it('accepts handoff arrays and explicit checks in place of the generated fields', () => {
+    const plan = validPlan();
+    const stage = {
+      id: 'review',
+      description: 'Check every finding',
+      parallel: false,
+      inputs: ['diff', 'findings'],
+      outputs: ['decision'],
+    };
+    for (const gate of [{ check: 'Inspect the diff' }, { verification: 'Review the evidence' }]) {
+      expect(validateWorkflowPlan({ ...plan, stages: [{ ...stage, ...gate }] }).valid).toBe(true);
+    }
+  });
+
+  it('rejects each malformed supplied field even when a valid alternative is present', () => {
+    for (const malformed of [
+      { input: ' ', inputs: ['diff'] },
+      { output: null, outputs: ['decision'] },
+      { inputs: [] },
+      { outputs: ['decision', ''] },
+      { adversarial_verify: 'false', check: 'review' },
+      { adversarial_verify: null, verification: 'review' },
+      { check: ' ' },
+      { verification: false },
+    ]) {
+      const plan = validPlan();
+      Object.assign(plan.stages[0], malformed);
+      const result = validateWorkflowPlan(plan);
+      expect(result.valid, JSON.stringify(malformed)).toBe(false);
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]).toContain('stages[0].');
+    }
   });
 
   it('fails when keep_plan_out_of_context is missing or non-boolean', () => {

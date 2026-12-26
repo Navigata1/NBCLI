@@ -85,6 +85,7 @@
     "tools": {
       "type": "object",
       "properties": {
+        "truthstar": { "type": "boolean" },
         "enabled": {
           "type": "array",
           "items": { "type": "string" }
