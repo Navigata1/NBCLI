@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { tmpdir } from 'os';
+import path from 'path';
 import type { GovernanceConfig } from '@nsb/core';
-import { buildReport } from '../../src/utils/preview';
+import { buildReport, gatherPreview } from '../../src/utils/preview';
+import { getGenerator } from '../../src/generators/registry';
+import { getPlannedWrites, isDryRun, setDryRun, writeFileSafe } from '../../src/utils/files';
 
 const config: GovernanceConfig = {
   version: '1.0',
@@ -11,7 +15,7 @@ const config: GovernanceConfig = {
   },
 };
 
-const ROOT = '/tmp/nbcli-preview-does-not-exist';
+const ROOT = path.join(tmpdir(), 'nbcli-preview-does-not-exist');
 
 describe('buildReport verdict', () => {
   it('blocks when no tools are selected', () => {
@@ -40,5 +44,41 @@ describe('buildReport verdict', () => {
       planned: [{ path: '/x/CLAUDE.md', bytes: 10, existed: false }],
     });
     expect(r.verdict).toBe('ready');
+  });
+});
+
+describe('gatherPreview dry run', () => {
+  const options = { root: ROOT, config, tools: ['claude', 'cursor'], anchors: {}, force: true };
+
+  it('propagates a renderer failure and discards partial planned writes', () => {
+    const cursor = getGenerator('cursor')!;
+    const render = cursor.render;
+    const before = getPlannedWrites();
+    try {
+      cursor.render = () => {
+        throw new Error('renderer failed');
+      };
+      expect(() => gatherPreview(options)).toThrow('renderer failed');
+      expect(isDryRun()).toBe(false);
+      expect(getPlannedWrites()).toEqual(before);
+    } finally {
+      cursor.render = render;
+    }
+  });
+
+  it('restores a surrounding dry run on success and on failure', () => {
+    setDryRun(true);
+    try {
+      writeFileSafe(ROOT + '/existing-plan.txt', 'outer');
+      const outer = getPlannedWrites();
+      expect(gatherPreview(options).planned).toHaveLength(2);
+      expect(isDryRun()).toBe(true);
+      expect(getPlannedWrites()).toEqual(outer);
+      expect(() => gatherPreview({ ...options, tools: ['claude', 'unknown'] })).toThrow();
+      expect(isDryRun()).toBe(true);
+      expect(getPlannedWrites()).toEqual(outer);
+    } finally {
+      setDryRun(false);
+    }
   });
 });
