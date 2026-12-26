@@ -203,6 +203,24 @@ describe.skipIf(process.platform === 'win32' || (!process.env.CI && !existsSync(
       expect(commit().status).toBe(0);
     }, 30_000);
 
+    it('refuses malformed or unreadable project policy before installing either hook', () => {
+      writeFileSync(config, 'permissions: [');
+      const malformed = install(rev);
+      expect(malformed.status).toBe(1);
+      expect(malformed.stdout + malformed.stderr).toContain('invalid_policy');
+      expect(existsSync(pre)).toBe(false);
+      expect(existsSync(settings)).toBe(false);
+
+      // A directory fails reliably even on runners with elevated file permissions.
+      unlinkSync(config);
+      mkdirSync(config);
+      const unavailable = install(rev);
+      expect(unavailable.status).toBe(1);
+      expect(unavailable.stdout + unavailable.stderr).toContain('unavailable_policy');
+      expect(existsSync(pre)).toBe(false);
+      expect(existsSync(settings)).toBe(false);
+    });
+
     it('allows standalone defaults in a project with no policy, while a pin requires one', () => {
       rmSync(path.dirname(config), { recursive: true });
       const refused = install(rev);

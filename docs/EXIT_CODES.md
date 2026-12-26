@@ -7,9 +7,8 @@ NBCLI is built to be driven by **AI agents and CI**, so exit codes are a stable 
 | Code | Meaning | Emitted by |
 |------|---------|-----------|
 | `0` | Success / allow / pass | every command on success; `check` verdict allow/warn; `eval` pass; `audit verify` intact |
-| `1` | Governance failure / blocked | `preview` is blocked, a non-hook `check` blocks, `eval` or `policy export` cannot load policy, `eval` has a false negative or misses `--min-accuracy`, `budget` exceeds a cap, `audit verify` detects a break, `validate` finds a schema error, or flags are invalid. |
+| `1` | Governance failure / blocked | `preview` is blocked, a non-hook `check` blocks, `eval` or `policy export` cannot load policy, `eval` has a false negative or misses `--min-accuracy`, `budget` exceeds a cap, `audit verify` detects a break, `validate` finds a schema error, or flags are invalid. A refused [hook setup](#hook-setup) also exits 1. |
 | `2` | **Agent edit blocked** (Claude Code PreToolUse contract) | `check --hook` blocks on a policy denial, an invalid target, a policy load or revision failure, or `hook_disabled` when a project check is required. See advisory exceptions below. |
-| `1` | Hook management refused | `hooks install`, `hooks status` or `hooks uninstall` cannot validate the request or safely access the configuration. See [hook setup](#hook-setup). |
 
 ## `--json` support
 
@@ -101,7 +100,7 @@ contents, establish human approval or prove that an external host enforced the d
 
 | Action | Exit 0 | Exit 1 |
 | --- | --- | --- |
-| `install` | Installed the local commands. Outside Git only the editor command is installed. | Invalid or stale pin, missing required policy, pinned install below the Git root, attempted downgrade or setup failure. |
+| `install` | Installed the local commands. Outside Git only the editor command is installed. | Invalid or stale pin, missing, unreadable or invalid project policy, pinned install below the Git root, attempted downgrade or setup failure. |
 | `status` | Inspected configuration, even if hooks are absent or the CLI is missing on PATH. | Cannot inspect configuration safely, or a pin was supplied. |
 | `uninstall` | Removed managed commands or found none. | Cannot safely inspect or remove commands, or a pin was supplied. |
 
@@ -110,8 +109,11 @@ target or a redirected hooks directory can make any action fail. Check both dest
 after a write error. Git and editor settings are updated separately.
 
 Only `install` accepts `--policy-revision`. It checks the project before writing.
-A malformed pin produces `invalid_policy`, a valid but stale pin produces
-`policy_revision_mismatch` and an absent required policy produces `unavailable_policy`.
+
+- `invalid_policy` means the pin is malformed or the policy contains invalid data, such as malformed YAML.
+- `unavailable_policy` means the required governance file is missing or a policy file cannot be read as a regular file.
+- `policy_revision_mismatch` means the project loaded successfully but its revision differs from the supplied pin.
+
 Reinstall with a reviewed pin or deliberately uninstall the managed commands first.
 
 Successful setup or inspection cannot establish host execution. During execution a Git
