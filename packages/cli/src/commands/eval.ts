@@ -2,7 +2,6 @@ import { Command } from 'commander';
 import path from 'path';
 import { existsSync, readFileSync, readdirSync } from 'fs';
 import Table from 'cli-table3';
-import type { HookProfile } from '@nsb/core';
 import { evaluateChange, matchAnchors, scoreEval } from '@nsb/core';
 import { loadCommandPolicy } from '../utils/command-policy';
 import { DEFAULT_FIXTURES, type EvalFixture } from '../evals/fixtures';
@@ -40,20 +39,18 @@ export const evalCommand = new Command('eval')
   .action((options) => {
     if (!options.json) printMini();
     const root = process.cwd();
-    const profile = (['minimal', 'standard', 'strict'].includes(options.profile)
-      ? options.profile
-      : 'strict') as HookProfile;
     const minAccuracy = Number(options.minAccuracy);
     if (!Number.isFinite(minAccuracy) || minAccuracy < 0 || minAccuracy > 1) {
       log.error('--min-accuracy must be a number between 0 and 1.');
       process.exitCode = 1;
       return;
     }
+    const policy = loadCommandPolicy(root, { profile: options.profile, json: options.json });
+    if (!policy) return;
+    const { profile } = policy;
     if (profile !== 'strict' && !options.json) {
       log.warn('Bundled fixtures are labeled for the strict profile — results under other profiles may differ.');
     }
-    const policy = loadCommandPolicy(root, { profile, json: options.json });
-    if (!policy) return;
     const fixtures = [...DEFAULT_FIXTURES, ...projectFixtures(root)];
 
     const cases = fixtures.map((f) => {

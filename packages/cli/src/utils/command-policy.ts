@@ -1,12 +1,12 @@
 import { getBuiltInAnchors } from '@nsb/anchors';
-import { loadEffectivePolicy, PolicyLoadError, type HookProfile } from '@nsb/core';
+import { loadEffectivePolicy, PolicyLoadError } from '@nsb/core';
 import { log } from './logger';
 import { emitJson } from './output';
 
 /** Eval and export must stop before scoring fixtures or emitting a partial policy. */
 export function loadCommandPolicy(
   root: string,
-  options: { profile?: HookProfile; json?: boolean } = {},
+  options: { profile?: string; json?: boolean } = {},
 ) {
   try {
     return loadEffectivePolicy(root, {

@@ -234,9 +234,12 @@ export function loadEffectivePolicy(
   root: string,
   options: LoadEffectivePolicyOptions = {},
 ): EffectivePolicy {
+  const pin = options.expectedPolicyRevision;
+  if (pin !== undefined && (typeof pin !== 'string' || !/^[0-9a-f]{64}$/.test(pin))) {
+    throw new PolicyLoadError('invalid_policy');
+  }
   const resolvedRoot = path.resolve(root);
-  const required =
-    options.requireProjectPolicy === true || options.expectedPolicyRevision !== undefined;
+  const required = options.requireProjectPolicy === true || pin !== undefined;
   const governance = readSource(resolvedRoot, 'mbf-governance.yaml');
   if (required && !governance) throw new PolicyLoadError('unavailable_policy');
   const custom = readSource(resolvedRoot, 'custom-anchors.yaml');
@@ -266,10 +269,7 @@ export function loadEffectivePolicy(
             .update(JSON.stringify(['nsb-policy-v1', governance, custom ?? null, profile, anchors]))
             .digest('hex')
         : undefined;
-    if (
-      options.expectedPolicyRevision !== undefined &&
-      policyRevision !== options.expectedPolicyRevision
-    ) {
+    if (pin !== undefined && policyRevision !== pin) {
       throw new PolicyLoadError('policy_revision_mismatch');
     }
     return {

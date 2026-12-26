@@ -148,6 +148,22 @@ describe.skipIf(!process.env.CI && (!existsSync(cli) || !existsSync(mcp)))(
       expect(JSON.parse(standalone.stdout).policyRevision).toBeUndefined();
     }, 45_000);
 
+    it('rejects malformed revisions consistently and refuses an unknown eval profile', () => {
+      check('other.txt', 'block', { revision: 'A'.repeat(64), error: 'invalid_policy' });
+      const result = run([cli, 'eval', '--profile', 'unknown', '--json']);
+      expect(result.status).toBe(1);
+      expect(JSON.parse(result.stdout)).toEqual({ error: 'invalid_policy' });
+      for (const expectedPolicyRevision of [null, false, 23, [], {}, 'x', '']) {
+        const reply = callMcp('evaluate_change', {
+          targets: [{ path: 'other.txt', content: 'plain' }],
+          expectedPolicyRevision,
+        });
+        expect(reply.verdict).toBe('block');
+        expect(reply.error).toBe('invalid_policy');
+        expect(reply.policyRevision).toBeUndefined();
+      }
+    }, 45_000);
+
     it('rejects a stale revision even if the target and resolved rules are unchanged', () => {
       const revision = check('other.txt', 'allow');
       writeFileSync(config, project + '\n');

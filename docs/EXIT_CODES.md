@@ -44,6 +44,10 @@ checks without a complete project and MCP calls with a replacement anchor librar
 Project mode rejects replacement anchors. A standalone replacement must be a valid anchor
 collection with valid patterns. The stdio server uses its own workspace and ledger for all tools.
 
+A malformed revision or unknown profile is `invalid_policy`. A well-formed revision
+that differs from the project is `policy_revision_mismatch`. This also applies to MCP
+requests. The default `eval` profile is strict. An invalid override stops evaluation.
+
 Malformed targets, unavailable or invalid policies and mismatched revisions produce
 `invalid_targets`, `unavailable_policy`, `invalid_policy` or `policy_revision_mismatch`. A disabled
 hook returns `hook_disabled` when a project check is required. CLI failures exit 1, hook failures
