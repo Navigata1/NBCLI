@@ -3,15 +3,29 @@ import type {
   AnchorCollection,
   AnchorMatchTarget,
   AutonomyDomain,
+  CheckErrorCode,
+  EffectivePolicy,
   EnforcementResult,
   HookProfile,
 } from '@nsb/core';
-import { appendEntry, evaluateChange, loadEffectivePolicy, matchAnchors } from '@nsb/core';
+import {
+  appendEntry,
+  blockedCheck,
+  evaluateChange,
+  isChangeTarget,
+  loadEffectivePolicy,
+  matchAnchors,
+  PolicyLoadError,
+  resolveEffectiveProfile,
+} from '@nsb/core';
 import { getBuiltInAnchors } from '@nsb/anchors';
 
 export interface EvaluateChangeInput {
   targets: AnchorMatchTarget[];
   profile?: HookProfile;
+  /** Require a complete workspace policy. A revision pin implies this as well. */
+  requireProjectPolicy?: boolean;
+  expectedPolicyRevision?: string;
   /** Optional override; defaults to workspace effective policy (built-ins + .mbf/custom-anchors + permissions). */
   anchors?: AnchorCollection;
   /** Optional workspace root override (defaults to process.cwd()). */
@@ -27,18 +41,8 @@ export interface EvaluateChangeInput {
 export interface EvaluateChangeToolResult extends EnforcementResult {
   error?: string;
   profile: HookProfile;
+  policyRevision?: string;
   ledgerLogged: boolean;
-}
-
-function isValidTarget(item: unknown): item is AnchorMatchTarget {
-  if (!item || typeof item !== 'object') return false;
-  const rec = item as Record<string, unknown>;
-  const hasPath = typeof rec.path === 'string';
-  const hasContent = typeof rec.content === 'string';
-  if (!hasPath && !hasContent) return false;
-  if (rec.path !== undefined && typeof rec.path !== 'string') return false;
-  if (rec.content !== undefined && typeof rec.content !== 'string') return false;
-  return true;
 }
 
 function recordEvaluation(
@@ -55,6 +59,7 @@ function recordEvaluation(
         tool: 'evaluate_change',
         verdict: result.verdict,
         profile: result.profile,
+        policyRevision: result.policyRevision,
         error: meta.error,
         targetsCount: meta.targetsCount,
         paths: meta.paths,
@@ -76,56 +81,68 @@ function recordEvaluation(
  */
 export const evaluateChangeTool = (input: EvaluateChangeInput): EvaluateChangeToolResult => {
   const workspaceRoot = input?.root ?? process.cwd();
-  const effective = loadEffectivePolicy(workspaceRoot, {
-    builtInAnchors: getBuiltInAnchors(),
-    profileOverride: input?.profile,
-  });
-  const profile = effective.profile;
   const ledgerPath =
     input?.ledgerFile ??
     process.env.NSB_LEDGER ??
-    path.join(effective.root, '.mbf', 'ledger', 'runs.jsonl');
-
-  if (!input || !Array.isArray(input.targets) || !input.targets.every(isValidTarget)) {
-    const failClosed: Omit<EvaluateChangeToolResult, 'ledgerLogged'> = {
-      verdict: 'block',
-      error: 'invalid_targets',
-      profile,
-      matches: [],
-      enforceMatches: [],
-      reasons: ['invalid_targets: targets must be an array of { path, content? } objects (fail-closed)'],
-      totalAdjustment: 0,
-      enforceAdjustment: 0,
-    };
+    path.resolve(workspaceRoot, '.mbf', 'ledger', 'runs.jsonl');
+  const fail = (
+    error: CheckErrorCode,
+    profile = resolveEffectiveProfile(undefined, input?.profile),
+  ) => {
+    const failClosed = blockedCheck(error, profile);
     const ledgerLogged = recordEvaluation(ledgerPath, failClosed, {
       targetsCount: Array.isArray(input?.targets) ? input.targets.length : -1,
       paths: [],
-      error: 'invalid_targets',
+      error,
     });
     return { ...failClosed, ledgerLogged };
+  };
+
+  const required = input?.requireProjectPolicy || input?.expectedPolicyRevision !== undefined;
+  if (
+    (input?.requireProjectPolicy !== undefined &&
+      typeof input.requireProjectPolicy !== 'boolean') ||
+    (required && input?.anchors !== undefined)
+  ) {
+    return fail('invalid_policy');
+  }
+  let effective: EffectivePolicy;
+  try {
+    effective = loadEffectivePolicy(workspaceRoot, {
+      builtInAnchors: getBuiltInAnchors(),
+      profileOverride: input?.profile,
+      requireProjectPolicy: input?.requireProjectPolicy,
+      expectedPolicyRevision: input?.expectedPolicyRevision,
+    });
+  } catch (error) {
+    return fail(error instanceof PolicyLoadError ? error.code : 'invalid_policy');
+  }
+  const profile = effective.profile;
+  if (
+    !Array.isArray(input?.targets) ||
+    !input.targets.length ||
+    !input.targets.every(isChangeTarget)
+  ) {
+    return fail('invalid_targets', profile);
   }
 
-  const normalizedTargets: AnchorMatchTarget[] = input.targets.map((t) => ({
-    path: t.path ?? '',
-    content: t.content,
-    kind: t.kind,
-  }));
   const library = input.anchors ?? effective.anchors;
-  const matches = matchAnchors(library, normalizedTargets);
+  const matches = matchAnchors(library, input.targets);
   const enforcement = evaluateChange(matches, profile, {
     disabledHooks: effective.disabledHooks,
     autonomy: effective.config?.autonomy,
     domain: input.domain,
-    targetPaths: normalizedTargets.map((t) => t.path).filter(Boolean),
+    targetPaths: input.targets.map((t) => t.path).filter((p) => p !== '<bash>'),
     confidenceScore: input.confidenceScore,
   });
   const payload: Omit<EvaluateChangeToolResult, 'ledgerLogged'> = {
     ...enforcement,
     profile,
+    policyRevision: input.anchors ? undefined : effective.policyRevision,
   };
   const ledgerLogged = recordEvaluation(ledgerPath, payload, {
-    targetsCount: normalizedTargets.length,
-    paths: normalizedTargets.map((t) => t.path).filter(Boolean),
+    targetsCount: input.targets.length,
+    paths: input.targets.map((t) => t.path),
   });
   return { ...payload, ledgerLogged };
 };

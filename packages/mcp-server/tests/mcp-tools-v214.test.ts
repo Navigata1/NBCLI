@@ -47,7 +47,10 @@ describe('mcp tools v2.14+ (workspace-aware, fail-closed, auto-logging)', () => 
 
   it('evaluate_change fails CLOSED on missing or non-array targets and logs the block', () => {
     for (const badArgs of [{}, { targets: 'src/app.ts' }, { targets: null }, { targets: [null] }]) {
-      const r = callTool('evaluate_change', { ...badArgs, root: dir }) as { verdict: string; error?: string };
+      const r = callTool('evaluate_change', { ...badArgs, root: dir }) as {
+        verdict: string;
+        error?: string;
+      };
       expect(r.verdict).toBe('block');
       expect(r.error).toBe('invalid_targets');
     }
@@ -102,6 +105,40 @@ describe('mcp tools v2.14+ (workspace-aware, fail-closed, auto-logging)', () => 
       root: dir,
     }) as { verdict: string };
     expect(safeRes.verdict).toBe('allow');
+  });
+
+  it('rejects empty lists and malformed targets, even in a mixed request', () => {
+    for (const targets of [
+      [],
+      [{}],
+      [{ path: '   ' }],
+      [{ content: 'no path' }],
+      [{ path: 'safe.ts', kind: 'unknown' }],
+      [{ path: 'safe.ts' }, { path: 'bad.ts', content: 7 }],
+      [{ path: '<bash>', kind: 'bash', content: '' }],
+    ]) {
+      expect(callTool('evaluate_change', { targets, root: dir })).toMatchObject({
+        verdict: 'block',
+        error: 'invalid_targets',
+        ledgerLogged: true,
+      });
+    }
+  });
+
+  it('refuses caller-supplied anchor overrides in project mode', () => {
+    const args = { root: dir, targets: [{ path: 'src/util.ts' }], anchors: {} };
+    expect(callTool('evaluate_change', args)).toMatchObject({ verdict: 'allow' });
+    for (const guard of [
+      { requireProjectPolicy: true },
+      { expectedPolicyRevision: 'a'.repeat(64) },
+      { requireProjectPolicy: 'false' },
+    ]) {
+      expect(callTool('evaluate_change', { ...args, ...guard })).toMatchObject({
+        verdict: 'block',
+        error: 'invalid_policy',
+        ledgerLogged: true,
+      });
+    }
   });
 
   it('list_anchors returns the active anchor library including control_plane and hard_stops', () => {
