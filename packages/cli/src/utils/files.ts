@@ -8,7 +8,7 @@ export interface PlannedWrite {
 }
 
 let dryRun = false;
-const plannedWrites: PlannedWrite[] = [];
+let plannedWrites: PlannedWrite[] = [];
 
 /**
  * Enable/disable global dry-run mode. When on, ensureDir/writeFileSafe record
@@ -23,6 +23,21 @@ export const setDryRun = (value: boolean) => {
 export const isDryRun = () => dryRun;
 
 export const getPlannedWrites = (): PlannedWrite[] => [...plannedWrites];
+
+/** Isolate a synchronous preview, including partial renders and nested dry runs. */
+export function capturePlannedWrites(render: () => void): PlannedWrite[] {
+  const previousMode = dryRun;
+  const previousWrites = plannedWrites;
+  dryRun = true;
+  plannedWrites = [];
+  try {
+    render();
+    return getPlannedWrites();
+  } finally {
+    dryRun = previousMode;
+    plannedWrites = previousWrites;
+  }
+}
 
 export const ensureDir = (path: string) => {
   if (dryRun) return;

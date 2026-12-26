@@ -1,6 +1,8 @@
-import { existsSync, readFileSync } from 'fs';
+import { createHash } from 'crypto';
+import { lstatSync, readFileSync, statSync } from 'fs';
 import path from 'path';
-import { parse } from 'yaml';
+import { parseDocument } from 'yaml';
+import { validateAnchorCollection, validateGovernanceConfig } from '@nsb/schema';
 import {
   HOOK_PROFILE_BY_GOVERNANCE,
   type AnchorCollection,
@@ -9,7 +11,8 @@ import {
   type HookProfile,
   type PermissionConfig,
 } from '../types/config';
-import { loadAnchorsFromFile, normalizeAnchorCollection } from '../anchors/loader';
+import { normalizeAnchorCollection, normalizeRule } from '../anchors/loader';
+import { validateAnchorPatterns } from '../anchors/matcher';
 
 export interface EffectivePolicy {
   root: string;
@@ -17,6 +20,14 @@ export interface EffectivePolicy {
   profile: HookProfile;
   anchors: AnchorCollection;
   disabledHooks: string[];
+  /** The project policy used for this check. Absent in standalone mode. */
+  policyRevision?: string;
+  /**
+   * Rendering contract for instruction previews. Use the built-ins and custom
+   * overrides from this exact load. Inline rules and compiled permissions belong
+   * only to the enforcement library in `anchors`.
+   */
+  instructionAnchors: AnchorCollection;
 }
 
 export interface LoadEffectivePolicyOptions {
@@ -24,6 +35,19 @@ export interface LoadEffectivePolicyOptions {
   builtInAnchors?: AnchorCollection;
   /** Optional CLI/tool hook profile override (`minimal` | `standard` | `strict`). */
   profileOverride?: string;
+  /** Refuse the standalone built-in fallback and require a complete project config. */
+  requireProjectPolicy?: boolean;
+  /** Also implies requireProjectPolicy. */
+  expectedPolicyRevision?: string;
+}
+
+export type PolicyErrorCode = 'unavailable_policy' | 'invalid_policy' | 'policy_revision_mismatch';
+
+/** Never include raw YAML or parser diagnostics in a decision or ledger entry. */
+export class PolicyLoadError extends Error {
+  constructor(readonly code: PolicyErrorCode) {
+    super(code);
+  }
 }
 
 const PATH_TOOLS = new Set(['write', 'read', 'edit', 'create', 'append', 'delete']);
@@ -108,12 +132,88 @@ function mergeAnchorOverrides(base: AnchorCollection, extra: AnchorCollection): 
   return merged;
 }
 
-export function readGovernanceConfig(root: string): GovernanceConfig | undefined {
-  const file = path.resolve(root, '.mbf', 'mbf-governance.yaml');
-  if (!existsSync(file)) return undefined;
+function readSource(root: string, name: string): Buffer | undefined {
+  const file = path.resolve(root, '.mbf', name);
   try {
-    const parsed = parse(readFileSync(file, 'utf-8'));
-    return parsed && typeof parsed === 'object' ? (parsed as GovernanceConfig) : undefined;
+    // A broken symlink or an unreadable file is not an absent, optional override.
+    const entry = lstatSync(file, { throwIfNoEntry: false });
+    if (!entry) return undefined;
+    if (!(entry.isSymbolicLink() ? statSync(file) : entry).isFile()) {
+      throw new PolicyLoadError('unavailable_policy');
+    }
+    return readFileSync(file);
+  } catch {
+    throw new PolicyLoadError('unavailable_policy');
+  }
+}
+
+function parsePolicyDocument(text: string) {
+  // parse() emits source excerpts to stderr and can continue after an unresolved tag.
+  const document = parseDocument(text, { logLevel: 'error' });
+  if (document.errors.length || document.warnings.length)
+    throw new PolicyLoadError('invalid_policy');
+  return document.toJS();
+}
+
+function parseConfig(source: Buffer, requireComplete: boolean): GovernanceConfig {
+  const config = parsePolicyDocument(source.toString('utf8'));
+  const validation = validateGovernanceConfig(config);
+  // Older policy-only checks accept a profile + permissions without SSAP factors.
+  const missingConfidenceOnly =
+    !requireComplete &&
+    validation.errors.every(
+      (e) =>
+        e.instancePath === '' &&
+        e.keyword === 'required' &&
+        e.params.missingProperty === 'confidence',
+    );
+  if (!validation.valid && !missingConfidenceOnly) throw new PolicyLoadError('invalid_policy');
+  for (const entry of [
+    ...(config.permissions?.deny ?? []),
+    ...(config.permissions?.destructive_gates ?? []),
+  ]) {
+    if (!entry.trim() || /^\w+\(\s*\)$/.test(entry.trim()))
+      throw new PolicyLoadError('invalid_policy');
+  }
+  return config as GovernanceConfig;
+}
+
+function parseAnchors(source: Buffer | undefined, requireComplete: boolean) {
+  const text = source?.toString('utf8') ?? '';
+  // `nsb init` creates a comment-only custom-anchors.yaml.
+  if (text.split('\n').every((line) => !line.trim() || line.trimStart().startsWith('#'))) {
+    return { rules: {}, complete: true };
+  }
+  const parsed = parsePolicyDocument(text);
+  const groups = Array.isArray(parsed) ? { custom: parsed } : parsed;
+  if (!groups || typeof groups !== 'object') throw new PolicyLoadError('invalid_policy');
+  const complete = validateAnchorCollection(groups).valid;
+  if (requireComplete && !complete) throw new PolicyLoadError('invalid_policy');
+  for (const [category, rules] of Object.entries(groups)) {
+    if (!Array.isArray(rules) || Object.hasOwn(Object.prototype, category)) {
+      throw new PolicyLoadError('invalid_policy');
+    }
+    if (complete) continue;
+    // Use the loader's shorthand defaults, but validate explicit fields before coercion.
+    groups[category] = rules.map(({ name, pattern, ...rule }) => {
+      if (
+        (name !== undefined && typeof name !== 'string') ||
+        (pattern !== undefined && typeof pattern !== 'string')
+      ) {
+        throw new PolicyLoadError('invalid_policy');
+      }
+      return { ...normalizeRule({ name, pattern }), ...rule };
+    });
+  }
+  if (!complete && !validateAnchorCollection(groups).valid)
+    throw new PolicyLoadError('invalid_policy');
+  return { rules: normalizeAnchorCollection(groups), complete };
+}
+
+export function readGovernanceConfig(root: string): GovernanceConfig | undefined {
+  try {
+    const source = readSource(root, 'mbf-governance.yaml');
+    return source && parseConfig(source, false);
   } catch {
     return undefined;
   }
@@ -127,8 +227,8 @@ export function resolveEffectiveProfile(config?: GovernanceConfig, override?: st
 }
 
 /**
- * Single canonical policy loader shared by `nsb check`, `nsb eval`, `nsb policy export`,
- * and `nsb-mcp` (`evaluate_change`, `verify_autonomy`, `list_anchors`).
+ * Shared policy loader for CLI checks, previews, evaluation, policy export
+ * and MCP tools (`evaluate_change`, `verify_autonomy`, `list_anchors`).
  *
  * Precedence order:
  * 1. Built-in anchors (supplied via `options.builtInAnchors`, or `.mbf/anchors.yaml` fallback)
@@ -140,53 +240,55 @@ export function loadEffectivePolicy(
   root: string,
   options: LoadEffectivePolicyOptions = {},
 ): EffectivePolicy {
+  const pin = options.expectedPolicyRevision;
+  if (pin !== undefined && (typeof pin !== 'string' || !/^[0-9a-f]{64}$/.test(pin))) {
+    throw new PolicyLoadError('invalid_policy');
+  }
   const resolvedRoot = path.resolve(root);
-  const config = readGovernanceConfig(resolvedRoot);
-  const profile = resolveEffectiveProfile(config, options.profileOverride);
-
-  let anchors: AnchorCollection = {};
-  if (options.builtInAnchors) {
-    anchors = mergeAnchorOverrides({}, options.builtInAnchors);
-  } else {
-    const anchorsFile = path.resolve(resolvedRoot, '.mbf', 'anchors.yaml');
-    if (existsSync(anchorsFile)) {
-      try {
-        anchors = loadAnchorsFromFile(anchorsFile);
-      } catch {
-        anchors = {};
-      }
+  const required = options.requireProjectPolicy === true || pin !== undefined;
+  const governance = readSource(resolvedRoot, 'mbf-governance.yaml');
+  if (required && !governance) throw new PolicyLoadError('unavailable_policy');
+  const custom = readSource(resolvedRoot, 'custom-anchors.yaml');
+  try {
+    const config = governance && parseConfig(governance, required);
+    const profile = resolveEffectiveProfile(config, options.profileOverride);
+    if (options.profileOverride !== undefined && profile !== options.profileOverride) {
+      throw new PolicyLoadError('invalid_policy');
     }
-  }
+    const base = options.builtInAnchors
+      ? { rules: options.builtInAnchors, complete: true }
+      : parseAnchors(readSource(resolvedRoot, 'anchors.yaml'), required);
+    const overrides = parseAnchors(custom, required);
+    const instructionAnchors = mergeAnchorOverrides(base.rules, overrides.rules);
+    const inline = normalizeAnchorCollection(config?.anchors);
+    const anchors = mergeAnchorOverrides(
+      mergeAnchorOverrides(instructionAnchors, inline),
+      compilePermissionAnchors(config?.permissions),
+    );
+    validateAnchorPatterns(anchors);
 
-  const customPath = path.resolve(resolvedRoot, '.mbf', 'custom-anchors.yaml');
-  if (existsSync(customPath)) {
-    try {
-      const custom = loadAnchorsFromFile(customPath);
-      anchors = mergeAnchorOverrides(anchors, custom);
-    } catch {
-      /* ignore malformed custom anchors file */
+    // Hash the very same bytes we parsed, plus the effective library and profile.
+    // A profile override or built-in rule change invalidates a previously approved revision.
+    const policyRevision =
+      governance && config?.confidence && base.complete && overrides.complete
+        ? createHash('sha256')
+            .update(JSON.stringify(['nsb-policy-v1', governance, custom ?? null, profile, anchors]))
+            .digest('hex')
+        : undefined;
+    if (pin !== undefined && policyRevision !== pin) {
+      throw new PolicyLoadError('policy_revision_mismatch');
     }
+    return {
+      root: resolvedRoot,
+      config,
+      profile,
+      anchors,
+      instructionAnchors,
+      policyRevision,
+      disabledHooks: config?.hooks?.disabled ?? [],
+    };
+  } catch (error) {
+    if (error instanceof PolicyLoadError) throw error;
+    throw new PolicyLoadError('invalid_policy');
   }
-
-  if (config?.anchors && typeof config.anchors === 'object') {
-    const inlineAnchors = normalizeAnchorCollection(config.anchors);
-    anchors = mergeAnchorOverrides(anchors, inlineAnchors);
-  }
-
-  const permAnchors = compilePermissionAnchors(config?.permissions);
-  if (Object.keys(permAnchors).length > 0) {
-    anchors = mergeAnchorOverrides(anchors, permAnchors);
-  }
-
-  const disabledHooks = Array.isArray(config?.hooks?.disabled)
-    ? config.hooks.disabled.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-    : [];
-
-  return {
-    root: resolvedRoot,
-    config,
-    profile,
-    anchors,
-    disabledHooks,
-  };
 }

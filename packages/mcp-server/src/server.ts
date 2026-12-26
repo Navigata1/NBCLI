@@ -1,5 +1,5 @@
 import http from 'http';
-import type { ConfidenceThresholds } from '@nsb/core';
+import { PolicyLoadError, type ConfidenceThresholds } from '@nsb/core';
 import { checkConfidence, type CheckConfidenceInput } from './tools/check-confidence';
 import { verifyAutonomy } from './tools/verify-autonomy';
 import { logDecision } from './tools/log-decision';
@@ -48,11 +48,16 @@ export const startServer = (port = 3333) => {
     }
 
     if (req.url === '/verify-autonomy') {
-      sendJson(
-        res,
-        200,
-        verifyAutonomy(payload.score as number, payload.thresholds as ConfidenceThresholds),
-      );
+      try {
+        const result = verifyAutonomy(
+          payload.score as number,
+          payload.thresholds as ConfidenceThresholds,
+        );
+        sendJson(res, 200, result);
+      } catch (error) {
+        if (error instanceof PolicyLoadError) sendJson(res, 503, { error: error.code });
+        else sendJson(res, 400, { error: 'Invalid autonomy request' });
+      }
       return;
     }
 
