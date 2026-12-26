@@ -19,8 +19,8 @@ describe.skipIf(!cliBuilt)('cli e2e sandbox + workflow validate', () => {
     try {
       return { out: run(args), code: 0 };
     } catch (err) {
-      const e = err as { status?: number; stdout?: string };
-      return { out: e.stdout ?? '', code: e.status ?? 0 };
+      const e = err as { status?: number; stdout?: string; stderr?: string };
+      return { out: (e.stdout ?? '') + (e.stderr ?? ''), code: e.status ?? 0 };
     }
   };
 
@@ -80,10 +80,25 @@ describe.skipIf(!cliBuilt)('cli e2e sandbox + workflow validate', () => {
     expect(validate().code).toBe(1);
     first.check = 'Confirm each input is covered';
     expect(validate().code).toBe(0);
-    first.output = ' ';
-    expect(validate().out).toContain('stages[0].output');
-    delete first.output;
-    first.verification = '';
-    expect(validate().out).toContain('stages[0].verification');
+    delete first.check;
+    first.verification = 'Check the result against the original inputs';
+    delete first.adversarial_verify;
+    expect(validate().code).toBe(0);
+
+    const valid = { ...first, input: 'task', output: 'decision', check: 'Test the claim' };
+    for (const [field, bad, diagnostic] of [
+      ['input', ' ', 'input'],
+      ['inputs', ['valid', ' '], 'input'],
+      ['output', ' ', 'output'],
+      ['outputs', [], 'output'],
+      ['check', false, 'check'],
+      ['verification', '', 'verification'],
+      ['adversarial_verify', 'no', 'adversarial_verify'],
+    ] as const) {
+      plan.stages[0] = { ...valid, [field]: bad };
+      const { code, out } = validate();
+      expect(code).toBe(1);
+      expect(out).toContain(`stages[0].${diagnostic}`);
+    }
   }, 30_000);
 });

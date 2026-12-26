@@ -64,7 +64,7 @@ export function buildWorkflowPlan(name: string, goal: string): WorkflowPlan {
   };
 }
 
-function nonEmptyString(value: unknown): boolean {
+function nonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
@@ -82,8 +82,8 @@ export function validateWorkflowPlan(plan: unknown): { valid: boolean; errors: s
     return { valid: false, errors: ['plan is not an object'] };
   }
   const p = plan as Partial<WorkflowPlan> & { stages?: unknown };
-  if (typeof p.name !== 'string' || !p.name.trim()) errors.push('name: required non-empty string');
-  if (typeof p.goal !== 'string' || !p.goal.trim()) errors.push('goal: required non-empty string');
+  if (!nonEmptyString(p.name)) errors.push('name: required non-empty string');
+  if (!nonEmptyString(p.goal)) errors.push('goal: required non-empty string');
   if (
     typeof p.concurrency_cap !== 'number' ||
     !Number.isFinite(p.concurrency_cap) ||
@@ -119,14 +119,14 @@ export function validateWorkflowPlan(plan: unknown): { valid: boolean; errors: s
         return;
       }
       const s = rawStage as Record<string, unknown>;
-      if (typeof s.id !== 'string' || !s.id.trim()) {
+      if (!nonEmptyString(s.id)) {
         errors.push(`stages[${i}].id: required non-empty string`);
       } else if (seenIds.has(s.id.trim())) {
         errors.push(`stages[${i}].id: duplicate stage id "${s.id.trim()}"`);
       } else {
         seenIds.add(s.id.trim());
       }
-      if (typeof s.description !== 'string' || !s.description.trim()) {
+      if (!nonEmptyString(s.description)) {
         errors.push(`stages[${i}].description: required non-empty string`);
       }
       if (!hasNonEmptySpec(s.input, s.inputs)) {
@@ -168,7 +168,7 @@ export function validateWorkflowPlan(plan: unknown): { valid: boolean; errors: s
 
 export const workflowCommand = new Command('workflow')
   .description(
-    'Emit/validate a bounded parallel sub-agent plan (typed IO, caps, adversarial verify)',
+    'Emit/validate a bounded parallel sub-agent plan (handoffs, caps, verification)',
   )
   .argument('[action]', 'plan | show | validate', 'show')
   .option('-n, --name <name>', 'workflow name', 'review')
