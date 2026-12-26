@@ -55,10 +55,17 @@ function gitTopLevel(root: string): string | undefined {
     return execFileSync('git', ['rev-parse', '--show-toplevel'], {
       cwd: root,
       encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'pipe'],
     }).trim();
   } catch {
     return undefined;
   }
+}
+
+type Installation = 'standalone' | 'pinned';
+
+function pinIn(command: string): string | undefined {
+  return command.match(/--policy-revision ([a-f0-9]{64}) /)?.[1];
 }
 
 function managedBlock(pin?: string): string {
@@ -69,13 +76,13 @@ function managedBlock(pin?: string): string {
 
 // A delimiter alone is not proof of ownership. Refuse edited or ambiguous
 // sections and preserve surrounding lines, including user whitespace.
-function stripBlock(content: string): string {
+function parseBlock(content: string): { remaining: string; kind?: Installation } {
   const lines = content.split('\n');
   const first = lines.indexOf(BEGIN);
   const last = lines.indexOf(END);
-  if (first < 0 && last < 0) return content;
+  if (first < 0 && last < 0) return { remaining: content };
   const block = lines.slice(first, last + 1).join('\n');
-  const pin = block.match(/--policy-revision ([a-f0-9]{64}) /)?.[1];
+  const pin = pinIn(block);
   if (
     first < 0 ||
     last < first ||
@@ -86,7 +93,11 @@ function stripBlock(content: string): string {
     throw new HookSetupError('Review the changed or incomplete NBCLI pre-commit block manually.');
   }
   lines.splice(first, last - first + 1);
-  return lines.join('\n');
+  return { remaining: lines.join('\n'), kind: pin ? 'pinned' : 'standalone' };
+}
+
+function stripBlock(content: string): string {
+  return parseBlock(content).remaining;
 }
 
 // Check both destinations before changing either one. Refuse linked hook files and parents.
@@ -122,10 +133,9 @@ function precommitPath(gitRoot: string, writing = true): string {
 
 function installPrecommit(hookPath: string, pin?: string) {
   const prior = existsSync(hookPath) ? readFileSync(hookPath, 'utf-8') : '#!/bin/sh\n';
-  if (!pin && prior.includes(BEGIN) && prior.includes('nsb check --staged --policy-revision ')) {
-    throw new HookSetupError(PIN_REQUIRED);
-  }
-  let content = stripBlock(prior);
+  const { remaining, kind } = parseBlock(prior);
+  if (!pin && kind === 'pinned') throw new HookSetupError(PIN_REQUIRED);
+  let content = remaining;
   if (!content.startsWith('#!')) content = `#!/bin/sh\n${content}`;
   // Do not inject a shell command into a script written in a different language.
   if (!/^#!\s*(?:\/bin\/(?:ba)?sh|\/usr\/bin\/env (?:ba)?sh)\s*$/.test(content.split('\n')[0])) {
@@ -154,11 +164,10 @@ function removePrecommit(hookPath: string): boolean {
   return true;
 }
 
-function precommitInstalled(gitRoot: string): boolean {
+function precommitKind(gitRoot: string): Installation | undefined {
   const hookPath = precommitPath(gitRoot, false);
-  if (!existsSync(hookPath)) return false;
-  const content = readFileSync(hookPath, 'utf-8');
-  return stripBlock(content) !== content;
+  if (!existsSync(hookPath)) return undefined;
+  return parseBlock(readFileSync(hookPath, 'utf-8')).kind;
 }
 
 // ---- Claude Code PreToolUse hook ----
@@ -185,13 +194,26 @@ function readSettings(file: string): ClaudeSettings {
   return settings;
 }
 
-function isManaged(command: unknown): boolean {
-  return (
-    command === CLAUDE_HOOK_CMD ||
-    (typeof command === 'string' &&
-      command.startsWith(CLAUDE_HOOK_CMD) &&
-      /^ --policy-revision [a-f0-9]{64} \|\| exit 2$/.test(command.slice(CLAUDE_HOOK_CMD.length)))
-  );
+function editorCommand(pin?: string): string {
+  return pin ? `${CLAUDE_HOOK_CMD} --policy-revision ${pin} || exit 2` : CLAUDE_HOOK_CMD;
+}
+
+function editorKind(command: unknown): Installation | undefined {
+  if (command === CLAUDE_HOOK_CMD) return 'standalone';
+  if (typeof command !== 'string') return undefined;
+  const pin = pinIn(command);
+  return pin && command === editorCommand(pin) ? 'pinned' : undefined;
+}
+
+function editorInstallations(settings: ClaudeSettings): Set<Installation> {
+  const kinds = new Set<Installation>();
+  for (const entry of settings.hooks?.PreToolUse ?? []) {
+    for (const hook of entry.hooks ?? []) {
+      const kind = editorKind(hook.command);
+      if (kind) kinds.add(kind);
+    }
+  }
+  return kinds;
 }
 
 function removeManaged(settings: ClaudeSettings): boolean {
@@ -199,7 +221,7 @@ function removeManaged(settings: ClaudeSettings): boolean {
   if (!settings.hooks?.PreToolUse) return false;
   settings.hooks.PreToolUse = settings.hooks.PreToolUse.filter((entry) => {
     const hooks = entry.hooks ?? [];
-    const rest = hooks.filter((h) => !isManaged(h.command));
+    const rest = hooks.filter((h) => !editorKind(h.command));
     if (rest.length === hooks.length) return true;
     removed = true;
     entry.hooks = rest;
@@ -226,17 +248,11 @@ function install(root: string, gitRoot: string | undefined, pin?: string) {
   const file = claudeSettingsPath(root);
   checkDestination(root, file);
   const settings = readSettings(file);
-  const entries = settings.hooks?.PreToolUse ?? [];
-  if (
-    !pin &&
-    entries.some((e) => e.hooks?.some((h) => isManaged(h.command) && h.command !== CLAUDE_HOOK_CMD))
-  ) {
-    throw new HookSetupError(PIN_REQUIRED);
-  }
+  if (!pin && editorInstallations(settings).has('pinned')) throw new HookSetupError(PIN_REQUIRED);
   removeManaged(settings);
   settings.hooks ??= {};
   settings.hooks.PreToolUse ??= [];
-  const command = pin ? `${CLAUDE_HOOK_CMD} --policy-revision ${pin} || exit 2` : CLAUDE_HOOK_CMD;
+  const command = editorCommand(pin);
   settings.hooks.PreToolUse.push({ matcher: HOOK_MATCHER, hooks: [{ type: 'command', command }] });
   if (gitRoot) installPrecommit(precommitPath(gitRoot), pin);
   saveSettings(file, settings);
@@ -261,27 +277,28 @@ function manage(action: string, pin?: string) {
   checkDestination(root, file, action === 'uninstall');
   const settings = readSettings(file);
   if (action === 'uninstall') {
-    const a = gitRoot ? removePrecommit(precommitPath(gitRoot)) : false;
-    const b = removeManaged(settings);
-    if (b) saveSettings(file, settings);
-    if (a) log.success('Removed git pre-commit block.');
-    if (b) log.success('Removed Claude Code PreToolUse hook.');
-    if (!a && !b) log.info('No NBCLI-managed hooks were installed.');
+    const gitRemoved = gitRoot ? removePrecommit(precommitPath(gitRoot)) : false;
+    const editorRemoved = removeManaged(settings);
+    if (editorRemoved) saveSettings(file, settings);
+    if (gitRemoved) log.success('Removed git pre-commit block.');
+    if (editorRemoved) log.success('Removed Claude Code PreToolUse hook.');
+    if (!gitRemoved && !editorRemoved) log.info('No NBCLI-managed hooks were installed.');
     return;
   }
   showHookStatus(gitRoot, settings);
 }
 
 function showHookStatus(gitRoot: string | undefined, settings: ClaudeSettings) {
-  const claude = settings.hooks?.PreToolUse?.some((entry) =>
-    entry.hooks?.some((h) => isManaged(h.command)),
-  );
-  const git = gitRoot ? precommitInstalled(gitRoot) : false;
+  const git = gitRoot ? precommitKind(gitRoot) : undefined;
+  const claude = editorInstallations(settings);
+  const mark = (kinds: Installation[]) =>
+    kinds.length
+      ? colors.success(`${icons.success} installed (${kinds.join(', ')})`)
+      : colors.muted(`${icons.dot} not installed`);
   log.subheader('Enforcement hooks');
-  const mark = (on: boolean) =>
-    on ? colors.success(`${icons.success} installed`) : colors.muted(`${icons.dot} not installed`);
-  log.keyValue('git pre-commit', `${mark(git)}${gitRoot ? '' : ' (not a git repo)'}`);
-  log.keyValue('Claude PreToolUse', mark(Boolean(claude)));
+  const gitStatus = mark(git ? [git] : []);
+  log.keyValue('git pre-commit', `${gitStatus}${gitRoot ? '' : ' (not a git repo)'}`);
+  log.keyValue('Claude PreToolUse', mark([...claude]));
   log.keyValue(
     'nsb on PATH',
     nsbResolvable() ? colors.success('yes') : colors.warning('no (hooks fail closed)'),
@@ -303,7 +320,7 @@ export const hooksCommand = new Command('hooks')
           : error instanceof HookSetupError
             ? error.message
             : 'Check local hook paths, permissions and .claude/settings.json.';
-      log.error(`Hook setup failed. ${reason}`);
+      log.error(`Hook command failed. ${reason}`);
       process.exitCode = 1;
     }
   });

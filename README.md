@@ -136,21 +136,24 @@ nsb hooks status
 The installer checks the revision before writing. A pinned command blocks missing,
 invalid, disabled or changed policy checks. Reinstall with a newly reviewed revision
 to rotate it. An unpinned install refuses to drop an existing pin. To remove managed
-commands, run `nsb hooks uninstall`. Keep any other hook entries. Inspect both files
+commands, run `nsb hooks uninstall`. Other entries remain in place. Inspect both files
 after an installation error. The two filesystem writes are separate.
 
 - Git checks staged additions and modifications, including rename destinations, using
   the project policy on disk. A refusal blocks the commit. Git does not prevent edits.
 - The PreToolUse command handles Write, Edit, MultiEdit, NotebookEdit and selected
-  Bash checks. It exits 2 to block. A zero exit leaves host permissions in effect.
+  Bash checks including file redirections and recognized destinations of `tee`, `cp`
+  and `mv`. It exits 2 to block. A zero exit leaves host permissions in effect.
   It cannot detect every shell write. Check the [host contract](https://code.claude.com/docs/en/hooks)
   and verify the command runs in your host before relying on it.
 
 Use a normal Git checkout with the default hooks directory and a trusted `nsb` on
 PATH. Outside Git only the editor command is installed. Use manual configuration
-for linked targets, shared worktrees or custom hook directories. Status shows
-configuration only. A pin binds policy inputs and profile, leaving the installed
-binary, proposed file bytes, host execution and human approval to be checked separately.
+for linked targets, shared worktrees or custom hook directories. Status labels
+managed commands as pinned or standalone. It does not validate the current policy.
+See the [hook setup exit codes](docs/EXIT_CODES.md#hook-setup).
+A pin binds policy inputs and profile, leaving the installed binary, proposed
+file bytes, host execution and human approval to be checked separately.
 
 ---
 

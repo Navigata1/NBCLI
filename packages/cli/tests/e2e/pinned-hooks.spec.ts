@@ -33,9 +33,9 @@ describe.skipIf(process.platform === 'win32' || (!process.env.CI && !existsSync(
     let settings: string;
     let rev: string;
 
-    function run(exe: string, args: string[], input = '') {
+    function run(exe: string, args: string[], input = '', cwd = root) {
       const r = spawnSync(exe, args, {
-        cwd: root,
+        cwd,
         encoding: 'utf8',
         input,
         timeout: 15_000,
@@ -44,6 +44,7 @@ describe.skipIf(process.platform === 'win32' || (!process.env.CI && !existsSync(
           PATH: dir + path.delimiter + process.env.PATH,
           NSB_DISABLE_HOOKS: '0',
           GIT_CONFIG_NOSYSTEM: '1',
+          GIT_CEILING_DIRECTORIES: dir,
           GIT_CONFIG_GLOBAL: '/dev/null',
           NSB_LEDGER: path.join(dir, 'ledger.jsonl'),
         },
@@ -87,6 +88,75 @@ describe.skipIf(process.platform === 'win32' || (!process.env.CI && !existsSync(
       expect(rev).toMatch(/^[a-f0-9]{64}$/);
     });
     afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    it('installs, enforces and removes only the editor command outside Git', () => {
+      rmSync(path.join(root, '.git'), { recursive: true });
+      expect(git('rev-parse', '--show-toplevel').status).not.toBe(0);
+      expect(nsb('hooks', 'status').status).toBe(0);
+      expect(nsb('hooks', 'uninstall').status).toBe(0);
+      const result = install(rev);
+      expect(result.status).toBe(0);
+      expect(result.stdout + result.stderr).toContain('skipped pre-commit');
+      expect(existsSync(path.join(root, '.git'))).toBe(false);
+      expect(contents(settings)).toContain('--policy-revision ' + rev);
+      expect(editor('plain.txt').status).toBe(0);
+      expect(editor('notes.txt').status).toBe(2);
+      expect(nsb('hooks', 'status').status).toBe(0);
+      expect(nsb('hooks', 'uninstall').status).toBe(0);
+      expect(contents(settings)).not.toContain('nsb check');
+    }, 30_000);
+
+    it('ignores pin examples outside the managed pre-commit block', () => {
+      const user = '#!/bin/sh\n# nsb check --staged --policy-revision example\n';
+      writeFileSync(pre, user);
+      expect(nsb('hooks', 'install').status).toBe(0);
+      const before = contents(pre);
+      expect(nsb('hooks', 'status').stdout.match(/installed \(standalone\)/g)).toHaveLength(2);
+      expect(nsb('hooks', 'install').status).toBe(0);
+      expect(contents(pre)).toBe(before);
+      expect(nsb('hooks', 'uninstall').status).toBe(0);
+      expect(contents(pre)).toBe(user);
+    }, 30_000);
+
+    it('keeps the Git pin if the editor command is gone', () => {
+      expect(install(rev).status).toBe(0);
+      const pinned = contents(pre);
+      const status = nsb('hooks', 'status');
+      expect(status.status).toBe(0);
+      expect(status.stdout.match(/installed \(pinned\)/g)).toHaveLength(2);
+      unlinkSync(settings);
+      const result = nsb('hooks', 'install');
+      expect(result.status).toBe(1);
+      expect(result.stdout + result.stderr).toContain('Existing policy pin');
+      expect(contents(pre)).toBe(pinned);
+      expect(existsSync(settings)).toBe(false);
+    }, 30_000);
+
+    it('rejects a pinned installation below the checkout root before writing', () => {
+      const sub = path.join(root, 'nested');
+      mkdirSync(sub);
+      const args = [cli, 'hooks', 'install', '--policy-revision', rev];
+      const result = run(process.execPath, args, '', sub);
+      expect(result.status).toBe(1);
+      expect(result.stdout + result.stderr).toContain('project root');
+      expect(existsSync(pre)).toBe(false);
+      expect(existsSync(settings)).toBe(false);
+      expect(existsSync(path.join(sub, '.claude'))).toBe(false);
+    }, 30_000);
+
+    it('refuses invalid actions and install-only flags without changing either hook', () => {
+      expect(install(rev).status).toBe(0);
+      const before = [contents(pre), contents(settings)];
+      const invalid = nsb('hooks', 'unknown');
+      expect(invalid.status).toBe(1);
+      expect(invalid.stdout + invalid.stderr).toContain('Expected install, uninstall or status');
+      for (const action of ['status', 'uninstall']) {
+        const result = nsb('hooks', action, '--policy-revision', rev);
+        expect(result.status).toBe(1);
+        expect(result.stdout + result.stderr).toContain('applies only to hooks install');
+      }
+      expect([contents(pre), contents(settings)]).toEqual(before);
+    }, 30_000);
 
     it('uses the same pin in both hosts and checks a staged rename destination', () => {
       expect(install(rev).status).toBe(0);
@@ -232,6 +302,9 @@ describe.skipIf(process.platform === 'win32' || (!process.env.CI && !existsSync(
       mkdirSync(path.dirname(settings));
       writeFileSync(settings, '{');
       expect(install(rev).status).toBe(1);
+      for (const action of ['status', 'uninstall']) {
+        expect(nsb('hooks', action).status).toBe(1);
+      }
       expect(contents(settings)).toBe('{');
       expect(existsSync(pre)).toBe(false);
       unlinkSync(settings);
