@@ -21,6 +21,10 @@ const stripStamp = (s: string) => s.replace(STAMP_RE, '');
 const stamp = (body: string) =>
   `${body}\n<!-- nbcli-generated sha256:${bodyHash(body)} -- do not edit; regenerate with \`nsb update\` -->\n`;
 
+export function hasIntactStamp(onDisk: string): boolean {
+  return onDisk.match(STAMP_CAPTURE)?.[1] === bodyHash(stripStamp(onDisk));
+}
+
 export interface GenCheckResult {
   ok: boolean;
   issues: string[];
@@ -46,8 +50,7 @@ export function checkGeneratedFiles(
     }
     const onDisk = readFileSync(outPath, 'utf-8');
     const onDiskBody = stripStamp(onDisk);
-    const embedded = onDisk.match(STAMP_CAPTURE)?.[1];
-    if (!embedded || embedded !== bodyHash(onDiskBody)) {
+    if (!hasIntactStamp(onDisk)) {
       issues.push(`hand-edited (stamp mismatch): ${generator.relPath}`);
     } else if (onDiskBody !== generator.render(config, anchors)) {
       issues.push(`out of sync with config (run \`nsb update\`): ${generator.relPath}`);

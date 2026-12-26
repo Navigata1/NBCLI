@@ -85,6 +85,7 @@ v6.5 / MBF v2.5). See `docs/ADR-001-nbb-realignment.md`, `docs/DOCTRINE_CROSSWAL
 | NBB safety floor emitted | ✅ | hard stops, blast-radius, autonomy caps, `op://` secrets, prompt-injection, load discipline in every generated file. |
 | Portable NBB bootstrap | ✅ | `nsb init` emits the ignition + load-discipline bootstrap into the trio. |
 | Content-hash drift guard | ✅ | stamp + `nsb update --check`; `self-portability` step in `pnpm dogfood`. |
+| Optional TruthStar handoff (`--truthstar`, `tools.truthstar`) | ✅ REAL checks / 🟡 ADVISORY pointer | The CLI checks the root page, links and edits before generating instructions, including `skill add`. Hosts choose whether to follow the pointer. It grants no permissions. |
 | Protocols + memory scaffolding | ✅ | `nsb protocols emit` → `mcp.json` (wires `nsb-mcp`) + `memory-backend.json` + `PROTOCOLS.md`. |
 | ACP | 🟡 | reached **via MCP** (hosts consume `nsb-mcp`); NBCLI is a tool/governance provider, not a driven agent. |
 | A2A / AG-UI / A2UI | 🟡 | **emitted guidance**, not runtimes. |

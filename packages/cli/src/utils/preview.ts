@@ -8,6 +8,7 @@ import { getPlannedWrites, setDryRun, type PlannedWrite } from './files';
 import { formatBudgets, formatPermissions, formatThresholds } from './format';
 import { colors, icons } from './theme';
 import { log } from './logger';
+import { truthStarIssue } from './truthstar';
 
 export type Verdict = 'ready' | 'warning' | 'blocked';
 
@@ -79,6 +80,8 @@ export function buildReport(opts: {
 
   const notes: string[] = [];
   const blockers: string[] = [];
+  const issue = truthStarIssue(root, config, tools);
+  if (issue) blockers.push(issue);
 
   if (tools.length === 0) {
     blockers.push('No tools selected — nothing would be generated.');

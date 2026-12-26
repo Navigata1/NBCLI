@@ -93,11 +93,32 @@ nsb budget record --usd 0.50 --tokens 1500 && nsb budget verify
 CLAUDE.md                      # Claude Code instructions
 AGENTS.md                      # Codex instructions
 .cursor/rules/mbf.mdc          # Cursor rules
-.claude/skills/north-star/SKILL.md   # Claude skill (same source of truth)
+.claude/skills/north-star-build/SKILL.md   # Claude skill (same source of truth)
 ```
 
 All instruction files are rendered from one `buildInstructionBody()` — change governance once,
 regenerate everywhere with `nsb update`.
+
+### Optional project handoff
+
+If you use TruthStar, review your own `TRUTHSTAR.md` at the project root first.
+For a new project, run `nsb init --yes --truthstar`. For an existing NBCLI
+project, set `truthstar: true` inside the existing `tools` mapping in
+`.mbf/mbf-governance.yaml`. Keep your enabled tools or omit `tools.enabled` to use
+the defaults. Preview with `nsb update --dry-run`, then run `nsb update` and
+`nsb update --check` for NBCLI-managed files.
+If you maintain an entry file yourself, link to the page there and keep that tool
+out of the generated set. Regeneration overwrites selected instruction files.
+
+The shared generator adds one advisory reference per output. It never copies,
+creates or edits the working agreement. The presence check rejects a missing,
+zero-byte, unreadable, hard-linked or symlinked page. In opted-in projects,
+`nsb doctor`, `nsb validate`, `nsb preview` and generation also flag edited or
+linked outputs. `nsb skill add` checks the skill destination even when it is
+outside the enabled set and writes the same stamped skill as `nsb update`.
+Review page content separately. Its contents are outside the generated-file
+stamp and cannot grant tool access.
+To remove the reference, set `truthstar: false` and regenerate.
 
 ---
 

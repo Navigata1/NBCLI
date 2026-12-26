@@ -6,13 +6,16 @@ import { getBuiltInAnchors } from '@nsb/anchors';
 import type { AnchorCollection, GovernanceConfig } from '@nsb/core';
 import { vetExitCode, vetSkill } from '@nsb/core';
 import { generateSkillMd } from '../generators/skill-md';
+import { getGenerator } from '../generators/registry';
 import { mergeAnchors } from '../utils/anchors';
 import { writeFileSafe } from '../utils/files';
+import { generateToolFiles } from '../utils/generate';
+import { configuredTools, guardTruthStar } from '../utils/truthstar';
 import { log } from '../utils/logger';
 import { printMini } from '../utils/banner';
 import { colors, icons } from '../utils/theme';
 
-const SKILL_REL = path.join('.claude', 'skills', 'north-star-build', 'SKILL.md');
+const SKILL_REL = getGenerator('skill')!.relPath;
 
 export interface SkillCheck {
   name: string;
@@ -110,7 +113,14 @@ export const skillCommand = new Command('skill')
         process.exitCode = 1;
         return;
       }
-      writeFileSafe(skillPath, generateSkillMd(loaded.config, loaded.anchors), true);
+      const { config, anchors } = loaded;
+      // An explicit add also targets the skill when the configured tools omit it.
+      if (!guardTruthStar(root, config, ['skill'].concat(configuredTools(config)))) return;
+      if (config.tools?.truthstar === true) {
+        generateToolFiles(root, config, anchors, ['skill'], true);
+      } else {
+        writeFileSafe(skillPath, generateSkillMd(config, anchors), true);
+      }
       log.success(`Generated ${path.relative(root, skillPath)}`);
       return;
     }

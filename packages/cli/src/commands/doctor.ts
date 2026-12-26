@@ -9,6 +9,7 @@ import { validateAnchorCollection, validateGovernanceConfig } from '@nsb/schema'
 import type { AnchorCollection, GovernanceConfig } from '@nsb/core';
 import { HOOK_PROFILE_BY_GOVERNANCE, verifyLedger } from '@nsb/core';
 import { TOOL_GENERATORS, resolveOutPath } from '../generators/registry.js';
+import { configuredTools, truthStarIssue } from '../utils/truthstar.js';
 import { log } from '../utils/logger.js';
 import { printMini } from '../utils/banner.js';
 import { colors, icons } from '../utils/theme.js';
@@ -192,13 +193,21 @@ export const doctorCommand = new Command('doctor')
 
     if (existsSync(configPath)) {
       const config = parse(readFileSync(configPath, 'utf-8')) as GovernanceConfig;
-      const tools = config.tools?.enabled ?? [];
+      const tools =
+        config.tools?.truthstar === true ? configuredTools(config) : config.tools?.enabled ?? [];
 
       spinner.start('Checking tool outputs...');
 
-      const toolChecks = checkToolOutputs(root, tools);
-      results.push(...toolChecks.results);
-      recommendations.push(...toolChecks.recommendations);
+      const issue = truthStarIssue(root, config, tools);
+      if (issue) {
+        results.push({ name: 'TruthStar', status: 'fail', message: issue });
+        recommendations.push('Resolve the TruthStar issue before regenerating instructions.');
+        process.exitCode = 1;
+      } else {
+        const toolChecks = checkToolOutputs(root, tools);
+        results.push(...toolChecks.results);
+        recommendations.push(...toolChecks.recommendations);
+      }
 
       const hookProfile =
         config.hooks?.profile ?? HOOK_PROFILE_BY_GOVERNANCE[config.governance.profile];

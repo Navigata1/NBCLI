@@ -10,6 +10,7 @@ import { DEFAULT_TOOLS, TOOL_GENERATORS } from '../generators/registry.js';
 import { generateToolFiles } from '../utils/generate.js';
 import { ensureDir, fileExists, getPlannedWrites, setDryRun, writeFileSafe } from '../utils/files.js';
 import { buildReport, renderPreview } from '../utils/preview.js';
+import { guardTruthStar } from '../utils/truthstar.js';
 import { log } from '../utils/logger.js';
 import { printBanner } from '../utils/banner.js';
 import { colors, icons } from '../utils/theme.js';
@@ -31,6 +32,7 @@ export const initCommand = new Command('init')
   .description('Initialize North Star Build governance in this project')
   .option('-p, --profile <profile>', 'starter | professional | enterprise')
   .option('-t, --tools <tools>', 'comma separated: claude,cursor,codex,skill')
+  .option('--truthstar', 'reference an existing project-owned TRUTHSTAR.md')
   .option('-f, --force', 'overwrite existing files', false)
   .option('-y, --yes', 'use defaults without prompting', false)
   .option('--dry-run', 'preview resolved config + files without writing or running a model', false)
@@ -75,6 +77,7 @@ export const initCommand = new Command('init')
     const config = loadProfileConfig(answers.profile);
     config.governance.profile = answers.profile;
     config.tools = { enabled: answers.tools };
+    if (options.truthstar) config.tools.truthstar = true;
 
     const mergedAnchors = getBuiltInAnchors();
 
@@ -97,6 +100,7 @@ export const initCommand = new Command('init')
     }
 
     // ---- Real init. ----
+    if (!guardTruthStar(root, config, answers.tools)) return;
     log.blank();
     log.subheader('Initializing project...');
     log.blank();

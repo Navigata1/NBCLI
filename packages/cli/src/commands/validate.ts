@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'fs';
 import { parse } from 'yaml';
 import ora from 'ora';
 import { validateAnchorCollection, validateGovernanceConfig, formatAjvErrors } from '@nsb/schema';
+import { configuredTools, truthStarIssue } from '../utils/truthstar.js';
 import { log } from '../utils/logger.js';
 import { printMini } from '../utils/banner.js';
 import { colors, icons } from '../utils/theme.js';
@@ -48,6 +49,8 @@ export const validateCommand = new Command('validate')
     });
     if (configResult.valid) {
       spinner.succeed('Governance config is valid');
+      const issue = truthStarIssue(root, config, configuredTools(config));
+      if (issue) validationResults.push({ name: 'TruthStar', valid: false, errors: [issue] });
     } else {
       spinner.fail('Governance config has errors');
     }

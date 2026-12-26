@@ -3,10 +3,10 @@ import path from 'path';
 import { existsSync, readFileSync } from 'fs';
 import { parse, stringify } from 'yaml';
 import { getBuiltInAnchors } from '@nsb/anchors';
-import { DEFAULT_TOOLS } from '../generators/registry';
 import { checkGeneratedFiles, generateToolFiles } from '../utils/generate';
 import { getPlannedWrites, setDryRun, writeFileSafe } from '../utils/files';
 import { buildReport, renderPreview } from '../utils/preview';
+import { configuredTools, guardTruthStar } from '../utils/truthstar';
 import { log } from '../utils/logger';
 import { mergeAnchors, formatMergeDiff } from '../utils/anchors';
 import type { AnchorCollection, GovernanceConfig } from '@nsb/core';
@@ -38,6 +38,12 @@ export const updateCommand = new Command('update')
 
     const config = parse(readFileSync(configPath, 'utf-8')) as GovernanceConfig;
 
+    const tools = parseTools(options.tools);
+    const resolvedTools = tools.length ? tools : configuredTools(config);
+
+    // Dry runs surface the same preflight in the preview's blockers.
+    if ((options.check || !options.dryRun) && !guardTruthStar(root, config, resolvedTools)) return;
+
     const builtInAnchors = getBuiltInAnchors();
 
     let customAnchors: AnchorCollection = {};
@@ -54,9 +60,6 @@ export const updateCommand = new Command('update')
 
     const mergeResult = mergeAnchors(builtInAnchors, customAnchors);
     const anchors = mergeResult.merged;
-
-    const tools = parseTools(options.tools);
-    const resolvedTools = tools.length ? tools : config.tools?.enabled ?? DEFAULT_TOOLS;
 
     if (options.check) {
       const { ok, issues } = checkGeneratedFiles(root, config, anchors, resolvedTools);
@@ -83,6 +86,8 @@ export const updateCommand = new Command('update')
 
       const report = buildReport({ root, config, tools: resolvedTools, force: true, planned });
       renderPreview(report);
+      const optIn = config.tools?.truthstar;
+      if (optIn !== undefined && optIn !== false && report.verdict === 'blocked') process.exitCode = 1;
       return;
     }
 
