@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import { loadEffectivePolicy, PolicyLoadError } from '@nsb/core';
 import { getBuiltInAnchors } from '@nsb/anchors';
-import { DEFAULT_TOOLS } from '../generators/registry';
+import { configuredTools } from '../generators/registry';
 import { gatherPreview, renderPreview, type Verdict } from '../utils/preview';
 import { emitJson } from '../utils/output';
 import { log } from '../utils/logger';
@@ -30,7 +30,7 @@ export const previewCommand = new Command('preview')
         root,
         config: policy.config,
         anchors: policy.instructionAnchors,
-        tools: policy.config.tools?.enabled ?? DEFAULT_TOOLS,
+        tools: configuredTools(policy.config),
         force: true,
       });
       if (!options.json) renderPreview(report);

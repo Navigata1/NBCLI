@@ -3,13 +3,15 @@ import path from 'path';
 import { existsSync, readFileSync } from 'fs';
 import { parse, stringify } from 'yaml';
 import { getBuiltInAnchors } from '@nsb/anchors';
-import { DEFAULT_TOOLS } from '../generators/registry';
 import { checkGeneratedFiles, generateToolFiles } from '../utils/generate';
 import { getPlannedWrites, setDryRun, writeFileSafe } from '../utils/files';
 import { buildReport, renderPreview } from '../utils/preview';
+import { configuredTools } from '../generators/registry';
+import { requireInstructionConfig } from '../utils/instruction-config';
+import { guardInstructions } from '../utils/instruction-guard';
 import { log } from '../utils/logger';
 import { mergeAnchors, formatMergeDiff } from '../utils/anchors';
-import type { AnchorCollection, GovernanceConfig } from '@nsb/core';
+import type { AnchorCollection } from '@nsb/core';
 
 const parseTools = (value?: string) =>
   value
@@ -36,7 +38,14 @@ export const updateCommand = new Command('update')
       return;
     }
 
-    const config = parse(readFileSync(configPath, 'utf-8')) as GovernanceConfig;
+    const config = requireInstructionConfig(configPath);
+    if (!config) return;
+
+    const tools = parseTools(options.tools);
+    const resolvedTools = tools.length ? tools : configuredTools(config);
+
+    // Reject an empty or invalid selection before even planning the anchors write.
+    if (!guardInstructions(root, config, resolvedTools)) return;
 
     const builtInAnchors = getBuiltInAnchors();
 
@@ -54,9 +63,6 @@ export const updateCommand = new Command('update')
 
     const mergeResult = mergeAnchors(builtInAnchors, customAnchors);
     const anchors = mergeResult.merged;
-
-    const tools = parseTools(options.tools);
-    const resolvedTools = tools.length ? tools : config.tools?.enabled ?? DEFAULT_TOOLS;
 
     if (options.check) {
       const { ok, issues } = checkGeneratedFiles(root, config, anchors, resolvedTools);
@@ -83,6 +89,7 @@ export const updateCommand = new Command('update')
 
       const report = buildReport({ root, config, tools: resolvedTools, force: true, planned });
       renderPreview(report);
+      if (report.verdict === 'blocked') process.exitCode = 1;
       return;
     }
 

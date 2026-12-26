@@ -35,6 +35,26 @@ tools or an incomplete render returns `blocked`, exits 1 and sets the revision t
 to inspect warnings. Preview assumes regeneration with overwrites enabled. It never
 writes instructions or grants permission to change files.
 
+## Checking instruction files
+
+Omitting `tools.enabled` keeps the defaults. An empty selection or unknown tool
+blocks instruction generation, even without TruthStar. `nsb doctor` and
+`nsb validate` report selection errors separately from handoff errors.
+
+With `tools.truthstar: true`, a missing, zero-byte, unreadable or linked
+project page blocks generation. So do links at checked destinations or
+edited or unstamped selected instruction files. These checks apply to
+`init --truthstar`, `update`, dry runs, `update --check`, `doctor`, `validate`
+and `preview`. A guard refusal exits 1. In particular, `preview --json`
+returns `{"schemaVersion":1,"verdict":"blocked","policyRevision":null}`
+on refusal. The revision does not cover the page contents.
+
+`skill add` checks its own destination even if the skill is outside the
+configured set. With opt-in disabled, a legacy skill with NBCLI’s header
+can be regenerated after a private recovery copy is saved. A damaged stamp,
+unrecognized header, linked destination or failed backup blocks replacement
+and exits 1. See [skill migration](../README.md#optional-project-handoff).
+
 ## Checking a project policy
 
 Use the project root as the working directory. The default standalone check can use built-ins

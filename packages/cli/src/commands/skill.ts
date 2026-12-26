@@ -1,18 +1,22 @@
 import { Command } from 'commander';
 import path from 'path';
-import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'fs';
+import { randomUUID } from 'crypto';
 import { parse } from 'yaml';
 import { getBuiltInAnchors } from '@nsb/anchors';
 import type { AnchorCollection, GovernanceConfig } from '@nsb/core';
 import { vetExitCode, vetSkill } from '@nsb/core';
-import { generateSkillMd } from '../generators/skill-md';
+import { getGenerator } from '../generators/registry';
 import { mergeAnchors } from '../utils/anchors';
-import { writeFileSafe } from '../utils/files';
+import { generateToolFiles, hasIntactStamp } from '../utils/generate';
+import { requireInstructionConfig } from '../utils/instruction-config';
+import { guardInstructions } from '../utils/instruction-guard';
 import { log } from '../utils/logger';
 import { printMini } from '../utils/banner';
 import { colors, icons } from '../utils/theme';
 
-const SKILL_REL = path.join('.claude', 'skills', 'north-star-build', 'SKILL.md');
+const SKILL = getGenerator('skill')!;
+const SKILL_REL = SKILL.relPath;
 
 export interface SkillCheck {
   name: string;
@@ -62,10 +66,15 @@ export function evaluateSkill(content: string): SkillEvaluation {
   return { score: Math.round((passed / checks.length) * 100), checks };
 }
 
-function loadConfigAndAnchors(root: string): { config: GovernanceConfig; anchors: AnchorCollection } | null {
+function loadConfigAndAnchors(root: string): { config: GovernanceConfig; anchors: AnchorCollection } | undefined {
   const configPath = path.resolve(root, '.mbf', 'mbf-governance.yaml');
-  if (!existsSync(configPath)) return null;
-  const config = parse(readFileSync(configPath, 'utf-8')) as GovernanceConfig;
+  if (!existsSync(configPath)) {
+    log.error('Missing .mbf/mbf-governance.yaml. Run `nsb init` first.');
+    process.exitCode = 1;
+    return;
+  }
+  const config = requireInstructionConfig(configPath);
+  if (!config) return;
   const builtIn = getBuiltInAnchors();
   const customPath = path.resolve(root, '.mbf', 'custom-anchors.yaml');
   let custom: AnchorCollection = {};
@@ -78,6 +87,24 @@ function loadConfigAndAnchors(root: string): { config: GovernanceConfig; anchors
     }
   }
   return { config, anchors: mergeAnchors(builtIn, custom).merged };
+}
+
+// An unstamped legacy skill can contain local edits as well as stale generated data.
+// Keep the exact original in its own directory, exclusively and with private permissions.
+function preserveLegacySkill(file: string, next: string): boolean {
+  try {
+    if (!existsSync(file)) return true;
+    const original = readFileSync(file);
+    if (original.equals(Buffer.from(next)) || hasIntactStamp(original.toString('utf8'))) return true;
+    const copy = path.join(path.dirname(file), `.SKILL.md.${randomUUID()}.bak`);
+    writeFileSync(copy, original, { flag: 'wx', mode: 0o600 });
+    log.warn(`Previous unstamped skill saved beside SKILL.md as ${path.basename(copy)}. Review before sharing.`);
+    return true;
+  } catch {
+    log.error('Could not preserve the previous skill. SKILL.md was left in place.');
+    process.exitCode = 1;
+    return false;
+  }
 }
 
 function findSkillFiles(root: string): string[] {
@@ -105,12 +132,12 @@ export const skillCommand = new Command('skill')
 
     if (action === 'add') {
       const loaded = loadConfigAndAnchors(root);
-      if (!loaded) {
-        log.error('Missing .mbf/mbf-governance.yaml. Run `nsb init` first.');
-        process.exitCode = 1;
-        return;
-      }
-      writeFileSafe(skillPath, generateSkillMd(loaded.config, loaded.anchors), true);
+      if (!loaded) return;
+      const { config, anchors } = loaded;
+      if (!guardInstructions(root, config, ['skill'], 'skill-add')) return;
+      const legacy = config.tools?.truthstar ? undefined : SKILL.render(config, anchors);
+      if (legacy !== undefined && !preserveLegacySkill(skillPath, legacy)) return;
+      generateToolFiles(root, config, anchors, ['skill'], true, legacy);
       log.success(`Generated ${path.relative(root, skillPath)}`);
       return;
     }

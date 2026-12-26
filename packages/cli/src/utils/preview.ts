@@ -8,6 +8,7 @@ import { capturePlannedWrites, type PlannedWrite } from './files';
 import { formatBudgets, formatPermissions, formatThresholds } from './format';
 import { colors, icons } from './theme';
 import { log } from './logger';
+import { instructionIssue } from './instruction-guard';
 
 export type Verdict = 'ready' | 'warning' | 'blocked';
 
@@ -79,10 +80,8 @@ export function buildReport(opts: {
 
   const notes: string[] = [];
   const blockers: string[] = [];
-
-  if (tools.length === 0) {
-    blockers.push('No tools selected — nothing would be generated.');
-  }
+  const issue = instructionIssue(root, config, tools);
+  if (issue) blockers.push(issue.message);
   if (collisions.length > 0) {
     notes.push(
       `${collisions.length} target file(s) already exist; re-run with --force to overwrite.`,

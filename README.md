@@ -51,7 +51,7 @@ docker build -t nbcli . && docker run --rm -v "$PWD:/work" nbcli init --dry-run 
 |---|---|
 | `nsb` / `nsb home` | Dynamic home screen + project status |
 | `nsb init` | Scaffold `.mbf/` governance + generate instruction files. `--dry-run` previews with a ready/warning/blocked verdict. |
-| `nsb preview` | Read-only resolution: config, tools, MCP/auth, planned writes, verdict (no model run) |
+| `nsb preview` | Inspect the project and planned writes. Use `--json` for the verdict and policy revision. No model call. |
 | `nsb validate` | Validate `.mbf` config + anchors against the JSON Schema |
 | `nsb update` | Regenerate instruction files; merge custom anchors. `--dry-run` diff; `--check` drift guard. |
 | `nsb doctor` | Environment + config + hook-profile + run-ledger diagnostics |
@@ -93,11 +93,51 @@ nsb budget record --usd 0.50 --tokens 1500 && nsb budget verify
 CLAUDE.md                      # Claude Code instructions
 AGENTS.md                      # Codex instructions
 .cursor/rules/mbf.mdc          # Cursor rules
-.claude/skills/north-star/SKILL.md   # Claude skill (same source of truth)
+.claude/skills/north-star-build/SKILL.md   # Claude skill (same source of truth)
 ```
 
 All instruction files are rendered from one `buildInstructionBody()` — change governance once,
 regenerate everywhere with `nsb update`.
+
+### Optional project handoff
+
+If you use TruthStar, review your own `TRUTHSTAR.md` at the project root first.
+For a new project, run `nsb init --yes --truthstar`. For an existing NBCLI
+project, set `truthstar: true` inside the existing `tools` mapping in
+`.mbf/mbf-governance.yaml`. Keep your enabled tools or omit `tools.enabled` to use
+the defaults. Preview with `nsb update --dry-run`, then run `nsb update` and
+`nsb update --check` for NBCLI-managed files.
+If you maintain an entry file yourself, link to the page there and keep that tool
+out of the generated set. Regeneration overwrites selected instruction files.
+
+The shared generator adds one advisory reference per output. It never copies,
+creates or edits `TRUTHSTAR.md`. The presence check rejects a missing,
+zero-byte, unreadable, hard-linked or symlinked page. In opted-in projects,
+`nsb doctor`, `nsb validate`, `nsb preview` and generation also flag edited or
+linked outputs. `nsb skill add` checks the skill destination even when it is
+outside the enabled set and writes the same stamped skill as `nsb update`.
+Review page content separately. Its contents are outside the generated-file
+stamp and cannot grant tool access.
+
+**Starting a new conversation.** Hosts vary in how they load project files.
+Ask the reader to open its entry file first and follow its project handoff
+reference. For example, “Read AGENTS.md first and follow its project handoff
+reference within the existing permissions.” If the host lacks file access,
+provide the reviewed page directly with the current brief.
+
+To remove the reference, set `truthstar: false` and regenerate.
+
+**Migrating an existing skill.** Outside TruthStar, `nsb skill add` keeps its
+legacy unstamped format. Regenerating after config or anchor changes still
+works. If an unstamped file with NBCLI’s original header differs from the new
+render, NBCLI saves a private sibling copy named `.SKILL.md.<uuid>.bak` before
+replacing it. Review this copy for edits and private content before sharing
+the directory. A different header, a damaged stamp or a linked file blocks
+replacement. Before opting in, review and move the old
+`.claude/skills/north-star-build/SKILL.md` to a safe backup outside the
+generated paths. Enable TruthStar, run `nsb skill add`, and compare the new
+stamped skill with your backup. To keep a handwritten skill, leave it in place,
+exclude `skill` from `tools.enabled`, and skip `nsb skill add`.
 
 ---
 
