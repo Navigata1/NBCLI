@@ -77,6 +77,20 @@ describe.skipIf(!cliBuilt)('cli e2e check (enforcement)', () => {
     }
   };
 
+  it('--hook emits only a user warning for advisory matches and stays silent on allow', () => {
+    const check = (content: string) =>
+      runResult(
+        'check --hook --profile standard',
+        JSON.stringify({ tool_name: 'Write', tool_input: { file_path: 'notes.txt', content } }),
+      );
+    expect(check('ordinary change')).toEqual({ code: 0, out: '' });
+    const warning = check('private-sentinel data export');
+    expect(warning.code).toBe(0);
+    expect(JSON.parse(warning.out)).toEqual({
+      systemMessage: 'NBCLI governance (standard) WARN: review data_exports.',
+    });
+  });
+
   it('--hook blocks a risky Write/Edit with exit code 2', () => {
     expect(
       hookExit(JSON.stringify({ tool_input: { file_path: 'src/auth/login.ts', content: 'x' } })),
