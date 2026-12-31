@@ -15,7 +15,12 @@ If a party controls both files it can manufacture a match. Keep both stable duri
 Each input must be a regular file under the current project directory. Use relative paths
 without parent traversal or links. Use a single UTF-8 JSON object up to 16 KiB with the
 exact fields below, each a nonempty string without surrounding whitespace. Names and
-values are case-sensitive. The artifact here is the result receipt itself. If a claim concerns
+values are case-sensitive. Version 1 accepts only `"expected": "pass"`. Any other
+expectation, including `"fail"`, leaves the claim unverified even if the receipt
+reports the same value. A receipt can report either `"result": "pass"` or
+`"result": "fail"`.
+
+The artifact here is the result receipt itself. If a claim concerns
 a separate build, the trusted check must have verified that build and included its identity
 in the receipt. The CLI cannot prove that the producer ran the check or that the inputs
 remain current. Recheck the expected revision and provenance before acting.
@@ -49,7 +54,9 @@ Example `rule.json`. The lowercase hex digest covers all receipt bytes, includin
 
 ## Decision and phase gate
 
-The command emits one JSON object with `verdict` and `reason` for each correctly invoked check.
+A correctly invoked check prints one JSON object with `verdict` and `reason` on stdout.
+Omit `--json`. Invalid flags also exit 1 but print a diagnostic to stderr without
+a verdict. Treat that as an unverified invocation. See the [exit-code contract](EXIT_CODES.md).
 
 | Exit | Verdict      | Meaning                                                                                  |
 | ---- | ------------ | ---------------------------------------------------------------------------------------- |

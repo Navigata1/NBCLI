@@ -38,14 +38,24 @@ it.skipIf(!existsSync(cli))(
       const failure = JSON.stringify({ ...JSON.parse(receipt), result: 'fail' });
       writeFileSync(result, failure);
       run(2, 'unverified');
-      writeFileSync(
-        expected,
-        JSON.stringify({
-          ...JSON.parse(rule),
-          sha256: createHash('sha256').update(failure).digest('hex'),
-        }),
-      );
+      const pinned = {
+        ...JSON.parse(rule),
+        sha256: createHash('sha256').update(failure).digest('hex'),
+      };
+      writeFileSync(expected, JSON.stringify(pinned));
       run(1, 'fail');
+      writeFileSync(expected, JSON.stringify({ ...pinned, expected: 'fail' }));
+      run(2, 'unverified');
+
+      // A usage error shares exit 1 but reports no check verdict.
+      const invalid = spawnSync(
+        process.execPath,
+        [cli, 'evidence', '--expect', 'rule.json', '--result', 'result.json', '--json'],
+        { cwd: dir, encoding: 'utf8', timeout: 10000 },
+      );
+      expect(invalid.status).toBe(1);
+      expect(invalid.stdout).toBe('');
+      expect(invalid.stderr).toContain('--json');
       expect(readdirSync(dir).sort()).toEqual(['result.json', 'rule.json']);
     } finally {
       rmSync(dir, { recursive: true, force: true });

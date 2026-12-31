@@ -6,9 +6,9 @@ NBCLI is built to be driven by **AI agents and CI**, so exit codes are a stable 
 
 | Code | Meaning | Emitted by |
 |------|---------|-----------|
-| `0` | Success / allow / pass | every command on success; `check` verdict allow/warn; `eval` pass; `audit verify` intact |
-| `1` | Governance failure / blocked | `preview` is blocked, a non-hook `check` blocks, `eval` or `policy export` cannot load policy, `eval` has a false negative or misses `--min-accuracy`, `budget` exceeds a cap, `audit verify` detects a break, `validate` finds a schema error, or flags are invalid. A refused [hook setup](#hook-setup) also exits 1. |
-| `2` | **Agent edit blocked** (Claude Code PreToolUse contract) | `check --hook` blocks on a policy denial, an invalid target, a policy load or revision failure, or `hook_disabled` when a project check is required. See advisory exceptions below. |
+| `0` | Success / allow / pass | every command on success; `evidence` verdict `pass`; `check` verdict allow/warn; `eval` pass; `audit verify` intact |
+| `1` | Governance failure / blocked / invalid usage | `evidence` returns a `fail` verdict, `preview` is blocked, a non-hook `check` blocks, `eval` or `policy export` cannot load policy, `eval` has a false negative or misses `--min-accuracy`, `budget` exceeds a cap, `audit verify` detects a break, `validate` finds a schema error, or flags are invalid. A refused [hook setup](#hook-setup) also exits 1. |
+| `2` | **Agent edit blocked** or **evidence unverified** | `evidence` returns an `unverified` verdict. Under the Claude Code PreToolUse contract, `check --hook` blocks on a policy denial, an invalid target, a policy load or revision failure, or `hook_disabled` when a project check is required. See advisory exceptions below. |
 
 ## `--json` support
 
@@ -20,6 +20,12 @@ NBCLI is built to be driven by **AI agents and CI**, so exit codes are a stable 
 - `nsb model-route --json` → the `RouteDecision` (or the matrix array with `--matrix`)
 - `nsb stats --json` → `{ entries, byKind, totalUsd, totalTokens }`
 - `nsb audit export --format json` → the (filtered) ledger entries
+- `nsb evidence --expect rule.json --result result.json` → `{ verdict, reason }` on stdout by default. Omit `--json`.
+
+For [evidence checks](evidence.md), require the matching verdict and exit code together.
+Invalid flags also exit 1, with a diagnostic on stderr and no verdict on stdout.
+Treat missing, malformed or inconsistent output as unverified. Only a valid `fail`
+verdict with exit 1 establishes a reported check failure.
 
 Exit codes are unchanged by `--json`. A failed policy or target check emits an error code,
 empty matches and no revision. The PreToolUse hook uses stderr and its exit code even with
