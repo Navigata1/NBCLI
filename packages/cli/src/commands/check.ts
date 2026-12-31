@@ -569,6 +569,14 @@ export const checkCommand = new Command('check')
         );
         process.exit(2);
       }
+      if (result.verdict === 'warn') {
+        // Display an advisory without granting permission or echoing tool input or policy prose.
+        const ids = result.matches.map((match) =>
+          /^[a-zA-Z0-9_.-]{1,64}$/.test(match.id) ? match.id : 'project rule',
+        );
+        const rules = [...new Set(ids)].slice(0, 3).join(', ') || 'autonomy escalation';
+        emitJson({ systemMessage: `NBCLI governance (${profile}) WARN: review ${rules}.` });
+      }
       return;
     }
 

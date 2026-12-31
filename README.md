@@ -188,6 +188,9 @@ after an installation error. The two filesystem writes are separate.
 - The PreToolUse command handles Write, Edit, MultiEdit, NotebookEdit and selected
   Bash checks including file redirections and recognized destinations of `tee`, `cp`
   and `mv`. It exits 2 to block. A zero exit leaves host permissions in effect.
+  For a warning, the hook emits a JSON `systemMessage` naming up to three matched
+  rules. Check the host's warning output separately from the exit code. A warning
+  does not approve the action or change the host's permission decision.
   It cannot detect every shell write. Check the [host contract](https://code.claude.com/docs/en/hooks)
   and verify the command runs in your host before relying on it.
 
